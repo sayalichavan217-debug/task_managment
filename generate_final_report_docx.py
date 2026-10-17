@@ -829,10 +829,27 @@ def generate_full_report():
     add_bullet_item("4.", "Lucide Icons Guide & Component Reference – https://lucide.dev")
     add_bullet_item("5.", "Pressman, R. S. (2014). Software Engineering: A Practitioner's Approach. McGraw-Hill Education.")
 
-    # Save document
-    output_path = os.path.join(os.getcwd(), "BSc_Project_Report_Task_Management_Final.docx")
-    doc.save(output_path)
-    print(f"Report successfully created and saved to: {output_path}")
+    # Save document with error handling if file is open in MS Word
+    output_files = [
+        os.path.join(os.getcwd(), "Task_Management_Project_Report_Sayali.docx"),
+        os.path.join(os.getcwd(), "BSc_Project_Report_Task_Management_Final.docx"),
+        os.path.join(os.getcwd(), "BSc_Project_Report 1.docx"),
+        os.path.join(os.getcwd(), "BSc_Project_Report_Browser_Agile_Jira.docx")
+    ]
+    
+    saved_paths = []
+    for file_path in output_files:
+        try:
+            doc.save(file_path)
+            saved_paths.append(file_path)
+        except PermissionError:
+            print(f"File '{file_path}' is currently open in Word. Please close Word to overwrite.")
+        except Exception as e:
+            print(f"Error saving '{file_path}': {e}")
+            
+    print("Successfully saved files:")
+    for p in saved_paths:
+        print(f"-> {p}")
 
 if __name__ == "__main__":
     generate_full_report()
