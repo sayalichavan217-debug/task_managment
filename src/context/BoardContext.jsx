@@ -1,17 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import confetti from 'canvas-confetti';
-import { COLUMNS, INITIAL_TASKS, DEFAULT_USERS, USER_COLOR_PALETTE, getInitials } from '../constants/data';
+import { COLUMNS, USER_COLOR_PALETTE } from '../constants/data';
+import { taskApi, userApi } from '../api/taskApi';
 
-const STORAGE_KEY_TASKS = 'jira_kanban_tasks_v3';
-const STORAGE_KEY_COLUMNS = 'jira_kanban_columns_v3';
 const STORAGE_KEY_THEME = 'jira_kanban_theme_v2';
 const STORAGE_KEY_SIDEBAR = 'jira_kanban_sidebar_v2';
-const STORAGE_KEY_USERS = 'jira_users';
 
 const BoardContext = createContext(null);
 
 export const BoardProvider = ({ children }) => {
-  // Theme state
+  // UI Preferences (Theme & Sidebar)
   const [theme, setTheme] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_THEME);
@@ -21,7 +19,6 @@ export const BoardProvider = ({ children }) => {
     }
   });
 
-  // Sidebar collapsed state
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEY_SIDEBAR) === 'true';
@@ -30,56 +27,15 @@ export const BoardProvider = ({ children }) => {
     }
   });
 
-  // Columns state
-  const [columns, setColumns] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_COLUMNS);
-      return saved ? JSON.parse(saved) : COLUMNS;
-    } catch {
-      return COLUMNS;
-    }
-  });
+  // Columns configuration
+  const [columns] = useState(COLUMNS);
 
-  // Users / Team state
-  const [users, setUsers] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_USERS);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-      return DEFAULT_USERS;
-    } catch {
-      return DEFAULT_USERS;
-    }
-  });
-
-  // Tasks state
-  const [tasks, setTasks] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_TASKS);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return parsed.map((t) => ({
-          ...t,
-          comments: t.comments?.map((c) =>
-            c.avatar === 'AM'
-              ? {
-                  ...c,
-                  avatar: 'SC',
-                  author: c.author === 'Alex Morgan' ? 'Sarah Connor' : c.author
-                }
-              : c
-          )
-        }));
-      }
-      return INITIAL_TASKS;
-    } catch {
-      return INITIAL_TASKS;
-    }
-  });
+  // Server-backed Users & Tasks state (MongoDB via REST API)
+  const [users, setUsers] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMutating, setIsMutating] = useState(false);
+  const [error, setError] = useState(null);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -137,32 +93,52 @@ export const BoardProvider = ({ children }) => {
     }
   }, [isSidebarCollapsed]);
 
-  // Sync columns to storage
-  useEffect(() => {
+  // Load initial tasks and users from MongoDB via Express API
+  const fetchWorkspaceData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      localStorage.setItem(STORAGE_KEY_COLUMNS, JSON.stringify(columns));
+      const [fetchedTasks, fetchedUsers] = await Promise.all([
+        taskApi.getAllTasks(),
+        userApi.getAllUsers()
+      ]);
+      setTasks(Array.isArray(fetchedTasks) ? fetchedTasks : []);
+      setUsers(Array.isArray(fetchedUsers) ? fetchedUsers : []);
     } catch (err) {
-      console.warn(err);
+      const message = err.message || 'Failed to load workspace data from server.';
+      setError(message);
+      addToast('Connection Error', message, 'error');
+    } finally {
+      setIsLoading(false);
     }
-  }, [columns]);
+  }, [addToast]);
 
-  // Sync users to storage
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(users));
-    } catch (err) {
-      console.warn(err);
-    }
-  }, [users]);
+    let isMounted = true;
+    (async () => {
+      try {
+        const [fetchedTasks, fetchedUsers] = await Promise.all([
+          taskApi.getAllTasks(),
+          userApi.getAllUsers()
+        ]);
+        if (!isMounted) return;
+        setTasks(Array.isArray(fetchedTasks) ? fetchedTasks : []);
+        setUsers(Array.isArray(fetchedUsers) ? fetchedUsers : []);
+        setError(null);
+      } catch (err) {
+        if (!isMounted) return;
+        const message = err.message || 'Failed to load workspace data from server.';
+        setError(message);
+        addToast('Connection Error', message, 'error');
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    })();
 
-  // Sync tasks to storage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
-    } catch (err) {
-      console.warn(err);
-    }
-  }, [tasks]);
+    return () => {
+      isMounted = false;
+    };
+  }, [addToast]);
 
   // User helper to find a user by ID or name
   const getUserById = useCallback(
@@ -183,79 +159,62 @@ export const BoardProvider = ({ children }) => {
     [users]
   );
 
-  // User Management
+  // User Management (persisted in MongoDB)
   const addUser = useCallback(
-    (userData) => {
+    async (userData) => {
       if (!userData.name?.trim() || !userData.email?.trim()) {
         addToast('Validation Error', 'Name and Email are required fields.', 'error');
         return null;
       }
 
-      // Generate next USR-ID
-      const existingNumbers = users
-        .map((u) => {
-          const match = u.id?.match(/^USR-(\d+)$/i);
-          return match ? parseInt(match[1], 10) : 0;
-        })
-        .filter((n) => !isNaN(n));
-      const maxNum = existingNumbers.length > 0 ? Math.max(...existingNumbers) : 100;
-      const nextId = `USR-${maxNum + 1}`;
-
       const defaultColor =
         USER_COLOR_PALETTE[users.length % USER_COLOR_PALETTE.length] || '#3B82F6';
 
-      const newUser = {
-        id: nextId,
-        name: userData.name.trim(),
-        email: userData.email.trim().toLowerCase(),
-        color: userData.color || defaultColor
-      };
+      setIsMutating(true);
+      try {
+        const newUser = await userApi.createUser({
+          name: userData.name.trim(),
+          email: userData.email.trim().toLowerCase(),
+          color: userData.color || defaultColor
+        });
 
-      setUsers((prev) => [...prev, newUser]);
-      addToast('Member Added', `${newUser.name} was added to the team.`, 'success');
-      return newUser;
+        setUsers((prev) => [...prev, newUser]);
+        addToast('Member Added', `${newUser.name} was added to the team.`, 'success');
+        return newUser;
+      } catch (err) {
+        addToast('Failed to Add Member', err.message, 'error');
+        return null;
+      } finally {
+        setIsMutating(false);
+      }
     },
-    [users, addToast]
+    [users.length, addToast]
   );
 
   const deleteUser = useCallback(
-    (userId) => {
+    async (userId) => {
       const target = users.find((u) => u.id === userId);
       if (!target) return { success: false, reason: 'User not found' };
 
-      // Check if user has assigned tasks
-      const assignedTasks = tasks.filter((t) => {
-        return (
-          t.assigneeId === userId ||
-          t.assignee === userId ||
-          t.assignee === target.name ||
-          (userId === 'USR-101' && t.assigneeId === 'sarah') ||
-          (userId === 'USR-102' && t.assigneeId === 'alex') ||
-          (userId === 'USR-103' && t.assigneeId === 'david') ||
-          (userId === 'USR-104' && t.assigneeId === 'elena')
-        );
-      });
+      setIsMutating(true);
+      try {
+        await userApi.deleteUser(userId);
+        setUsers((prev) => prev.filter((u) => u.id !== userId));
 
-      if (assignedTasks.length > 0) {
-        addToast(
-          'Cannot Delete Member',
-          `${target.name} has ${assignedTasks.length} assigned task(s). Please reassign or delete them first.`,
-          'error'
-        );
-        return { success: false, reason: 'has_tasks', count: assignedTasks.length };
+        if (assigneeFilter === userId) {
+          setAssigneeFilter('all');
+        }
+
+        addToast('Member Removed', `${target.name} was deleted from team.`, 'info');
+        return { success: true };
+      } catch (err) {
+        addToast('Cannot Delete Member', err.message, 'error');
+        return { success: false, reason: err.message };
+      } finally {
+        setIsMutating(false);
       }
-
-      setUsers((prev) => prev.filter((u) => u.id !== userId));
-
-      // Reset filter if deleting the currently filtered user
-      if (assigneeFilter === userId) {
-        setAssigneeFilter('all');
-      }
-
-      addToast('Member Removed', `${target.name} was deleted from team.`, 'info');
-      return { success: true };
     },
-    [users, tasks, assigneeFilter, addToast]
+    [users, assigneeFilter, addToast]
   );
 
   // Derived selected task object
@@ -282,95 +241,119 @@ export const BoardProvider = ({ children }) => {
     setIsSidebarCollapsed((prev) => !prev);
   }, []);
 
-  // Generate unique Jira Issue Key
-  const generateNextIssueKey = useCallback(() => {
-    const existingNumbers = tasks
-      .map((t) => {
-        const match = t.id.match(/^KAN-(\d+)$/);
-        return match ? parseInt(match[1], 10) : 0;
-      })
-      .filter((n) => !isNaN(n));
-    const maxNum = existingNumbers.length > 0 ? Math.max(...existingNumbers) : 100;
-    return `KAN-${maxNum + 1}`;
-  }, [tasks]);
-
-  // CRUD Operations
+  // CRUD Operations (MongoDB via Express API)
   const createTask = useCallback(
-    (taskData) => {
-      const nextKey = generateNextIssueKey();
-      const defaultAssigneeId = users[0]?.id || 'unassigned';
+    async (taskData) => {
       const assignedUser = getUserById(taskData.assigneeId || taskData.assignee);
 
-      const newTask = {
-        id: nextKey,
+      const payload = {
         title: taskData.title.trim(),
         description: taskData.description?.trim() || '',
         columnId: taskData.columnId || 'todo',
+        status: taskData.columnId || 'todo',
         issueType: taskData.issueType || 'task',
         priority: taskData.priority || 'medium',
-        assigneeId: taskData.assigneeId || assignedUser?.id || defaultAssigneeId,
+        assigneeId: taskData.assigneeId === 'unassigned' ? '' : (taskData.assigneeId || assignedUser?.id || ''),
         assignee: assignedUser ? assignedUser.name : (taskData.assignee || 'Unassigned'),
         tags: Array.isArray(taskData.tags) ? taskData.tags : [],
         storyPoints: taskData.storyPoints ? Number(taskData.storyPoints) : 1,
         dueDate: taskData.dueDate || '',
-        subtasks: taskData.subtasks || [],
-        comments: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        subtasks: taskData.subtasks || []
       };
 
-      setTasks((prev) => [newTask, ...prev]);
-      addToast('Task Created', `Created issue ${newTask.id}: "${newTask.title.slice(0, 30)}..."`, 'success');
-      return newTask;
-    },
-    [generateNextIssueKey, users, getUserById, addToast]
-  );
-
-  const updateTask = useCallback(
-    (taskId, updates) => {
-      setTasks((prev) =>
-        prev.map((task) => {
-          if (task.id === taskId) {
-            let updatedFields = { ...updates };
-            if (updates.assigneeId !== undefined) {
-              const u = getUserById(updates.assigneeId);
-              updatedFields.assignee = u ? u.name : 'Unassigned';
-            }
-            return {
-              ...task,
-              ...updatedFields,
-              updatedAt: new Date().toISOString()
-            };
-          }
-          return task;
-        })
-      );
-      addToast('Task Updated', `Changes saved for ${taskId}`, 'info');
+      setIsMutating(true);
+      try {
+        const createdTask = await taskApi.createTask(payload);
+        setTasks((prev) => [createdTask, ...prev]);
+        setError(null);
+        addToast(
+          'Task Created',
+          `Created issue ${createdTask.id}: "${createdTask.title.slice(0, 30)}..."`,
+          'success'
+        );
+        return createdTask;
+      } catch (err) {
+        addToast('Create Failed', err.message, 'error');
+        throw err;
+      } finally {
+        setIsMutating(false);
+      }
     },
     [getUserById, addToast]
   );
 
-  const deleteTask = useCallback(
-    (taskId) => {
-      const target = tasks.find((t) => t.id === taskId);
-      setTasks((prev) => prev.filter((t) => t.id !== taskId));
-      if (selectedTaskId === taskId) {
-        setSelectedTaskId(null);
+  const updateTask = useCallback(
+    async (taskId, updates) => {
+      const previousTasks = tasks;
+      let resolvedUpdates = { ...updates };
+
+      if (updates.assigneeId !== undefined) {
+        const u = getUserById(updates.assigneeId);
+        resolvedUpdates.assignee = u ? u.name : 'Unassigned';
       }
-      setDeleteConfirmTask(null);
-      addToast('Task Deleted', `Removed issue ${taskId}${target ? ` (${target.title.slice(0, 25)})` : ''}`, 'warning');
+
+      // Optimistic update
+      setTasks((prev) =>
+        prev.map((task) =>
+          task.id === taskId
+            ? { ...task, ...resolvedUpdates, updatedAt: new Date().toISOString() }
+            : task
+        )
+      );
+
+      setIsMutating(true);
+      try {
+        const updatedTask = await taskApi.updateTask(taskId, resolvedUpdates);
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
+        addToast('Task Updated', `Changes saved for ${taskId}`, 'info');
+        return updatedTask;
+      } catch (err) {
+        setTasks(previousTasks);
+        addToast('Update Failed', err.message, 'error');
+        return null;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [tasks, getUserById, addToast]
+  );
+
+  const deleteTask = useCallback(
+    async (taskId) => {
+      const target = tasks.find((t) => t.id === taskId);
+      setIsMutating(true);
+      try {
+        await taskApi.deleteTask(taskId);
+        setTasks((prev) => prev.filter((t) => t.id !== taskId));
+        if (selectedTaskId === taskId) {
+          setSelectedTaskId(null);
+        }
+        setDeleteConfirmTask(null);
+        addToast(
+          'Task Deleted',
+          `Removed issue ${taskId}${target ? ` (${target.title.slice(0, 25)})` : ''}`,
+          'warning'
+        );
+        return true;
+      } catch (err) {
+        addToast('Delete Failed', err.message, 'error');
+        return false;
+      } finally {
+        setIsMutating(false);
+      }
     },
     [tasks, selectedTaskId, addToast]
   );
 
-  // Move / Reorder Task
+  // Move / Reorder Task (updates status in MongoDB)
   const moveTask = useCallback(
-    (taskId, targetColumnId, newIndex = null) => {
+    async (taskId, targetColumnId, newIndex = null) => {
       const task = tasks.find((t) => t.id === taskId);
       if (!task) return;
 
       const sourceColumnId = task.columnId;
       const isColumnChange = sourceColumnId !== targetColumnId;
+      const previousTasks = tasks;
 
       if (targetColumnId === 'done' && isColumnChange) {
         try {
@@ -384,132 +367,157 @@ export const BoardProvider = ({ children }) => {
         }
       }
 
+      // Optimistic UI update for responsive Drag & Drop
       setTasks((prev) => {
         const withoutTask = prev.filter((t) => t.id !== taskId);
         const updatedTask = {
           ...task,
           columnId: targetColumnId,
+          status: targetColumnId,
           updatedAt: new Date().toISOString()
         };
 
         if (newIndex === null || newIndex === undefined) {
-          return [...withoutTask, updatedTask];
+          return [updatedTask, ...withoutTask];
         }
 
         const targetColumnTasks = withoutTask.filter((t) => t.columnId === targetColumnId);
         const otherColumnTasks = withoutTask.filter((t) => t.columnId !== targetColumnId);
-
         const clampedIndex = Math.max(0, Math.min(newIndex, targetColumnTasks.length));
         targetColumnTasks.splice(clampedIndex, 0, updatedTask);
 
         return [...otherColumnTasks, ...targetColumnTasks];
       });
 
-      if (isColumnChange) {
-        const colObj = columns.find((c) => c.id === targetColumnId);
-        addToast('Status Changed', `${taskId} moved to ${colObj ? colObj.title : targetColumnId}`, 'success');
+      setIsMutating(true);
+      try {
+        const savedTask = await taskApi.updateTaskStatus(taskId, targetColumnId, newIndex);
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? savedTask : t)));
+
+        if (isColumnChange) {
+          const colObj = columns.find((c) => c.id === targetColumnId);
+          addToast(
+            'Status Changed',
+            `${taskId} moved to ${colObj ? colObj.title : targetColumnId}`,
+            'success'
+          );
+        }
+      } catch (err) {
+        setTasks(previousTasks);
+        addToast('Status Update Failed', err.message, 'error');
+      } finally {
+        setIsMutating(false);
       }
     },
     [tasks, columns, addToast]
   );
 
-  // Subtask management
-  const addSubtask = useCallback((taskId, title) => {
-    if (!title?.trim()) return;
-    const newSubtask = {
-      id: `sub-${Date.now()}`,
-      title: title.trim(),
-      completed: false
-    };
+  // Subtask management (MongoDB)
+  const addSubtask = useCallback(
+    async (taskId, title) => {
+      if (!title?.trim()) return;
+      setIsMutating(true);
+      try {
+        const updatedTask = await taskApi.addSubtask(taskId, title.trim());
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
+      } catch (err) {
+        addToast('Subtask Error', err.message, 'error');
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [addToast]
+  );
 
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id === taskId) {
-          return {
-            ...task,
-            subtasks: [...(task.subtasks || []), newSubtask],
-            updatedAt: new Date().toISOString()
-          };
-        }
-        return task;
-      })
-    );
-  }, []);
+  const toggleSubtask = useCallback(
+    async (taskId, subtaskId) => {
+      const previousTasks = tasks;
+      setTasks((prev) =>
+        prev.map((task) => {
+          if (task.id === taskId) {
+            const updatedSubtasks = (task.subtasks || []).map((sub) =>
+              sub.id === subtaskId ? { ...sub, completed: !sub.completed } : sub
+            );
+            return { ...task, subtasks: updatedSubtasks, updatedAt: new Date().toISOString() };
+          }
+          return task;
+        })
+      );
 
-  const toggleSubtask = useCallback((taskId, subtaskId) => {
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id === taskId) {
-          const updatedSubtasks = (task.subtasks || []).map((sub) =>
-            sub.id === subtaskId ? { ...sub, completed: !sub.completed } : sub
-          );
-          return {
-            ...task,
-            subtasks: updatedSubtasks,
-            updatedAt: new Date().toISOString()
-          };
-        }
-        return task;
-      })
-    );
-  }, []);
+      try {
+        const updatedTask = await taskApi.toggleSubtask(taskId, subtaskId);
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
+      } catch (err) {
+        setTasks(previousTasks);
+        addToast('Subtask Error', err.message, 'error');
+      }
+    },
+    [tasks, addToast]
+  );
 
-  const deleteSubtask = useCallback((taskId, subtaskId) => {
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id === taskId) {
-          return {
-            ...task,
-            subtasks: (task.subtasks || []).filter((sub) => sub.id !== subtaskId),
-            updatedAt: new Date().toISOString()
-          };
-        }
-        return task;
-      })
-    );
-  }, []);
-
-  // Comments management
-  const addComment = useCallback(
-    (taskId, text, authorName) => {
-      if (!text?.trim()) return;
-      const defaultUser = users[0] || { name: 'Sarah Connor', color: '#7C3AED' };
-      const authorObj = authorName ? users.find((m) => m.name === authorName) || defaultUser : defaultUser;
-      const newComment = {
-        id: `comment-${Date.now()}`,
-        author: authorObj.name,
-        avatar: getInitials(authorObj.name),
-        text: text.trim(),
-        createdAt: new Date().toISOString()
-      };
-
+  const deleteSubtask = useCallback(
+    async (taskId, subtaskId) => {
+      const previousTasks = tasks;
       setTasks((prev) =>
         prev.map((task) => {
           if (task.id === taskId) {
             return {
               ...task,
-              comments: [...(task.comments || []), newComment],
+              subtasks: (task.subtasks || []).filter((sub) => sub.id !== subtaskId),
               updatedAt: new Date().toISOString()
             };
           }
           return task;
         })
       );
-      addToast('Comment Posted', `Added feedback to ${taskId}`, 'info');
+
+      try {
+        const updatedTask = await taskApi.deleteSubtask(taskId, subtaskId);
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
+      } catch (err) {
+        setTasks(previousTasks);
+        addToast('Subtask Error', err.message, 'error');
+      }
+    },
+    [tasks, addToast]
+  );
+
+  // Comments management (MongoDB)
+  const addComment = useCallback(
+    async (taskId, text, authorName) => {
+      if (!text?.trim()) return;
+      const defaultUser = users[0] || { name: 'Sarah Connor', color: '#7C3AED' };
+      const authorObj = authorName ? users.find((m) => m.name === authorName) || defaultUser : defaultUser;
+
+      setIsMutating(true);
+      try {
+        const updatedTask = await taskApi.addComment(taskId, text.trim(), authorObj.name);
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
+        addToast('Comment Posted', `Added feedback to ${taskId}`, 'info');
+      } catch (err) {
+        addToast('Comment Error', err.message, 'error');
+      } finally {
+        setIsMutating(false);
+      }
     },
     [users, addToast]
   );
 
-  // Reset to sample mock data
-  const resetToMockData = useCallback(() => {
-    setTasks(INITIAL_TASKS);
-    setColumns(COLUMNS);
-    setUsers(DEFAULT_USERS);
-    setSelectedTaskId(null);
-    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(INITIAL_TASKS));
-    localStorage.setItem(STORAGE_KEY_COLUMNS, JSON.stringify(COLUMNS));
-    localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(DEFAULT_USERS));
-    addToast('Board Reset', 'Restored initial sample Jira workspace and team data', 'info');
+  // Reset to sample mock data in MongoDB
+  const resetToMockData = useCallback(async () => {
+    setIsMutating(true);
+    try {
+      const result = await taskApi.resetWorkspace();
+      setTasks(result.tasks || []);
+      setUsers(result.users || []);
+      setSelectedTaskId(null);
+      setError(null);
+      addToast('Board Reset', 'Restored initial sample Jira workspace and team data in MongoDB', 'info');
+    } catch (err) {
+      addToast('Reset Failed', err.message, 'error');
+    } finally {
+      setIsMutating(false);
+    }
   }, [addToast]);
 
   // Filtered tasks computation
@@ -636,6 +644,10 @@ export const BoardProvider = ({ children }) => {
     columns,
     tasks,
     users,
+    isLoading,
+    isMutating,
+    error,
+    retryFetch: () => fetchWorkspaceData(),
     setUsers,
     getUserById,
     addUser,
@@ -695,4 +707,3 @@ export const useBoard = () => {
   }
   return context;
 };
-

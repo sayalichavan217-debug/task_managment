@@ -1,14 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useBoard } from '../../context/BoardContext';
 import { AlertTriangle, X } from 'lucide-react';
 
 export const DeleteConfirmModal = () => {
   const { deleteConfirmTask, setDeleteConfirmTask, deleteTask } = useBoard();
+  const [isDeleting, setIsDeleting] = useState(false);
 
   if (!deleteConfirmTask) return null;
 
-  const handleConfirm = () => {
-    deleteTask(deleteConfirmTask.id);
+  const handleConfirm = async () => {
+    setIsDeleting(true);
+    try {
+      await deleteTask(deleteConfirmTask.id);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -66,6 +72,7 @@ export const DeleteConfirmModal = () => {
             type="button"
             className="btn-secondary"
             onClick={() => setDeleteConfirmTask(null)}
+            disabled={isDeleting}
           >
             Cancel
           </button>
@@ -73,9 +80,10 @@ export const DeleteConfirmModal = () => {
             type="button"
             className="btn-danger"
             onClick={handleConfirm}
+            disabled={isDeleting}
             autoFocus
           >
-            Delete Issue
+            {isDeleting ? 'Deleting...' : 'Delete Issue'}
           </button>
         </div>
       </div>

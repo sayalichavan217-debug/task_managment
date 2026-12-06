@@ -1702,3 +1702,89 @@ ul, ol {
     transform: translateX(0);
   }
 }
+
+/* ==========================================================================
+   Backend Loading, Sync & Error States
+   ========================================================================== */
+
+.spin-icon {
+  animation: jiraSpin 0.9s linear infinite;
+}
+
+@keyframes jiraSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sync-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--jira-blue);
+  background-color: var(--jira-blue-tint);
+  border: 1px solid var(--jira-blue-border);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.board-error-banner {
+  margin: 12px 24px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background-color: rgba(220, 38, 38, 0.08);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  color: var(--color-urgent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.board-error-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.board-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.board-loading-state {
+  flex: 1;
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px;
+}
+
+.board-loading-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.board-loading-text strong {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.board-loading-text span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}

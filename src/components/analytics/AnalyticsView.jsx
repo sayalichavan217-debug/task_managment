@@ -37,7 +37,7 @@ export const AnalyticsView = () => {
         </button>
 
         <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-          Updated in real-time from localStorage
+          Synced in real-time with MongoDB
         </span>
       </div>
 

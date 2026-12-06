@@ -16,8 +16,9 @@ const CreateTaskModalForm = ({ defaultColumn, onClose }) => {
   const [storyPoints, setStoryPoints] = useState('3');
   const [dueDate, setDueDate] = useState('');
   const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     if (e) e.preventDefault();
 
     if (!title.trim()) {
@@ -30,19 +31,26 @@ const CreateTaskModalForm = ({ defaultColumn, onClose }) => {
       .map((t) => t.trim())
       .filter((t) => t.length > 0);
 
-    createTask({
-      title: title.trim(),
-      description: description.trim(),
-      columnId,
-      issueType,
-      priority,
-      assigneeId: assigneeId === 'unassigned' ? '' : assigneeId,
-      tags,
-      storyPoints: Number(storyPoints) || 1,
-      dueDate
-    });
-
-    onClose();
+    setIsSubmitting(true);
+    setErrors({});
+    try {
+      await createTask({
+        title: title.trim(),
+        description: description.trim(),
+        columnId,
+        issueType,
+        priority,
+        assigneeId: assigneeId === 'unassigned' ? '' : assigneeId,
+        tags,
+        storyPoints: Number(storyPoints) || 1,
+        dueDate
+      });
+      onClose();
+    } catch (err) {
+      setErrors({ submit: err.message || 'Failed to create task. Please try again.' });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -227,11 +235,16 @@ const CreateTaskModalForm = ({ defaultColumn, onClose }) => {
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn-secondary" onClick={onClose}>
+          {errors.submit && (
+            <span style={{ fontSize: '12px', color: 'var(--color-urgent)', marginRight: 'auto' }}>
+              {errors.submit}
+            </span>
+          )}
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={isSubmitting}>
             Cancel
           </button>
-          <button type="submit" className="btn-primary">
-            Create Issue
+          <button type="submit" className="btn-primary" disabled={isSubmitting}>
+            {isSubmitting ? 'Creating...' : 'Create Issue'}
           </button>
         </div>
       </form>

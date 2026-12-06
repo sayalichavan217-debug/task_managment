@@ -13,8 +13,8 @@ export const KanbanColumn = ({ column }) => {
 
   const [isDragOver, setIsDragOver] = useState(false);
 
-  // Get tasks belonging to this column from filtered list (limited to 1 task card per column)
-  const columnTasks = filteredTasks.filter((t) => t.columnId === column.id).slice(0, 1);
+  // Get tasks belonging to this column from filtered list
+  const columnTasks = filteredTasks.filter((t) => t.columnId === column.id);
 
   // Drag handlers for the column container
   const handleDragOver = (e) => {

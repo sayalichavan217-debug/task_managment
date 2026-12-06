@@ -48,11 +48,11 @@ export const UserModal = () => {
     return Object.keys(errors).length === 0;
   };
 
-  const handleCreateUser = (e) => {
+  const handleCreateUser = async (e) => {
     e.preventDefault();
     if (!validateForm()) return;
 
-    const created = addUser({
+    const created = await addUser({
       name: name.trim(),
       email: email.trim(),
       color: selectedColor
@@ -82,7 +82,7 @@ export const UserModal = () => {
     ).length;
   };
 
-  const handleDeleteClick = (user) => {
+  const handleDeleteClick = async (user) => {
     const assignedCount = getUserTaskCount(user.id, user.name);
     if (assignedCount > 0) {
       alert(
@@ -92,7 +92,7 @@ export const UserModal = () => {
     }
 
     if (window.confirm(`Are you sure you want to remove ${user.name} from the workspace?`)) {
-      deleteUser(user.id);
+      await deleteUser(user.id);
     }
   };
 
@@ -407,7 +407,7 @@ export const UserModal = () => {
                 Existing Members ({users.length})
               </h3>
               <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
-                Stored in <code>jira_users</code>
+                Stored in MongoDB
               </span>
             </div>
 

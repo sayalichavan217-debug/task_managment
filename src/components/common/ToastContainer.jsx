@@ -1,6 +1,6 @@
 import React from 'react';
 import { useBoard } from '../../context/BoardContext';
-import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from 'lucide-react';
 
 export const ToastContainer = () => {
   const { toasts, removeToast } = useBoard();
@@ -11,8 +11,10 @@ export const ToastContainer = () => {
     switch (type) {
       case 'success':
         return <CheckCircle2 size={18} color="#10B981" />;
+      case 'error':
+        return <AlertCircle size={18} color="#DC2626" />;
       case 'warning':
-        return <AlertTriangle size={18} color="#EF4444" />;
+        return <AlertTriangle size={18} color="#F97316" />;
       case 'info':
       default:
         return <Info size={18} color="#3B82F6" />;
