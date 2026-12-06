@@ -74,13 +74,25 @@ test('Auth: register, login with HttpOnly cookie, getMe, preferences, forgot/res
   const unauthRes = await apiFetch('/auth/me');
   assert.equal(unauthRes.status, 401);
 
-  // Register a new Tester account
+  // Reject invalid password format on registration
+  const badRegRes = await apiFetch('/auth/register', {
+    method: 'POST',
+    body: {
+      name: 'Bad PW',
+      email: 'badpw@jira.internal',
+      password: 'password123',
+      role: 'Tester'
+    }
+  });
+  assert.equal(badRegRes.status, 400);
+
+  // Register a new Tester account (4 letters + 4 numbers)
   const regRes = await apiFetch('/auth/register', {
     method: 'POST',
     body: {
       name: 'Taylor QA',
       email: 'taylor.qa@jira.internal',
-      password: 'secret123',
+      password: 'test1234',
       role: 'Tester'
     }
   });
@@ -117,9 +129,15 @@ test('Auth: register, login with HttpOnly cookie, getMe, preferences, forgot/res
   const forgotBody = await forgotRes.json();
   assert.ok(forgotBody.resetToken);
 
+  const badResetRes = await apiFetch(`/auth/reset-password/${forgotBody.resetToken}`, {
+    method: 'POST',
+    body: { password: 'invalidlongpassword' }
+  });
+  assert.equal(badResetRes.status, 400);
+
   const resetRes = await apiFetch(`/auth/reset-password/${forgotBody.resetToken}`, {
     method: 'POST',
-    body: { password: 'newpassword456' }
+    body: { password: 'updt9999' }
   });
   assert.equal(resetRes.status, 200);
   const resetCookie = extractTokenCookie(resetRes);
@@ -128,13 +146,13 @@ test('Auth: register, login with HttpOnly cookie, getMe, preferences, forgot/res
   // Old password rejected, new password works
   const badLogin = await apiFetch('/auth/login', {
     method: 'POST',
-    body: { email: 'taylor.qa@jira.internal', password: 'secret123' }
+    body: { email: 'taylor.qa@jira.internal', password: 'test1234' }
   });
   assert.equal(badLogin.status, 401);
 
   const goodLogin = await apiFetch('/auth/login', {
     method: 'POST',
-    body: { email: 'taylor.qa@jira.internal', password: 'newpassword456' }
+    body: { email: 'taylor.qa@jira.internal', password: 'updt9999' }
   });
   assert.equal(goodLogin.status, 200);
 
@@ -147,10 +165,10 @@ test('Auth: register, login with HttpOnly cookie, getMe, preferences, forgot/res
 
 test('RBAC: Admin, Project Manager, Developer, and Tester permissions are enforced', async () => {
   const [adminLogin, pmLogin, devLogin, testerLogin] = await Promise.all([
-    apiFetch('/auth/login', { method: 'POST', body: { email: 'sarah.c@jira.internal', password: 'password123' } }),
-    apiFetch('/auth/login', { method: 'POST', body: { email: 'alex.m@jira.internal', password: 'password123' } }),
-    apiFetch('/auth/login', { method: 'POST', body: { email: 'david.k@jira.internal', password: 'password123' } }),
-    apiFetch('/auth/login', { method: 'POST', body: { email: 'elena.b@jira.internal', password: 'password123' } })
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'sarah.c@jira.internal', password: 'pass1234' } }),
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'alex.m@jira.internal', password: 'pass1234' } }),
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'david.k@jira.internal', password: 'pass1234' } }),
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'elena.b@jira.internal', password: 'pass1234' } })
   ]);
 
   const adminCookie = extractTokenCookie(adminLogin);
@@ -239,7 +257,7 @@ test('RBAC: Admin, Project Manager, Developer, and Tester permissions are enforc
 test('Tasks CRUD, Kanban status/order, Subtasks, Comments, Users CRUD, and Dashboard Stats', async () => {
   const loginRes = await apiFetch('/auth/login', {
     method: 'POST',
-    body: { email: 'sarah.c@jira.internal', password: 'password123' }
+    body: { email: 'sarah.c@jira.internal', password: 'pass1234' }
   });
   const adminCookie = extractTokenCookie(loginRes);
 

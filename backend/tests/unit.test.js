@@ -5,6 +5,7 @@ import Task from '../models/Task.js';
 import User from '../models/User.js';
 import Project from '../models/Project.js';
 import { createApp } from '../server.js';
+import { isValidPasswordFormat } from '../utils/tokenCookie.js';
 
 let httpServer;
 let baseUrl;
@@ -89,6 +90,19 @@ test('Express app returns 503 on /api/health when DB is disconnected and 404 for
   const notFoundBody = await notFoundRes.json();
   assert.equal(notFoundBody.success, false);
   assert.match(notFoundBody.message, /Route not found/);
+});
+
+test('Password validator requires exactly 4 letters and 4 numbers', () => {
+  assert.equal(isValidPasswordFormat('pass1234'), true);
+  assert.equal(isValidPasswordFormat('AbCd5678'), true);
+  assert.equal(isValidPasswordFormat('a1b2c3d4'), true);
+
+  assert.equal(isValidPasswordFormat('password123'), false);
+  assert.equal(isValidPasswordFormat('pass123'), false);
+  assert.equal(isValidPasswordFormat('pass12345'), false);
+  assert.equal(isValidPasswordFormat('12345678'), false);
+  assert.equal(isValidPasswordFormat('abcdefgh'), false);
+  assert.equal(isValidPasswordFormat('pas@1234'), false);
 });
 
 test('Protected endpoints reject unauthenticated requests with 401', async () => {

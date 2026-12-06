@@ -122,6 +122,17 @@ export const DEFAULT_USERS = [
   }
 ];
 
+export const PASSWORD_RULE_MESSAGE =
+  'Password must contain exactly 4 letters and 4 numbers (e.g. pass1234)';
+
+export const isValidPasswordFormat = (password) => {
+  if (typeof password !== 'string' || password.length !== 8) return false;
+  if (!/^[A-Za-z0-9]{8}$/.test(password)) return false;
+  const letters = (password.match(/[A-Za-z]/g) || []).length;
+  const digits = (password.match(/[0-9]/g) || []).length;
+  return letters === 4 && digits === 4;
+};
+
 export const USER_COLOR_PALETTE = [
   '#3B82F6', // Blue
   '#7C3AED', // Purple

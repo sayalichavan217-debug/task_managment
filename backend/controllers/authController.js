@@ -3,6 +3,8 @@ import User, { VALID_ROLES } from '../models/User.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import {
   USER_COLOR_PALETTE,
+  PASSWORD_RULE_MESSAGE,
+  isValidPasswordFormat,
   generateNextSequentialId,
   sendTokenCookie,
   clearTokenCookie
@@ -18,9 +20,9 @@ export const register = asyncHandler(async (req, res) => {
     throw new Error('Name, email, and password are required');
   }
 
-  if (String(password).length < 6) {
+  if (!isValidPasswordFormat(String(password))) {
     res.status(400);
-    throw new Error('Password must be at least 6 characters');
+    throw new Error(PASSWORD_RULE_MESSAGE);
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
@@ -157,9 +159,9 @@ export const resetPassword = asyncHandler(async (req, res) => {
     throw new Error('Reset token is required');
   }
 
-  if (!password || String(password).length < 6) {
+  if (!password || !isValidPasswordFormat(String(password))) {
     res.status(400);
-    throw new Error('New password must be at least 6 characters');
+    throw new Error(PASSWORD_RULE_MESSAGE);
   }
 
   const hashedToken = crypto.createHash('sha256').update(rawToken).digest('hex');

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useBoard } from '../context/BoardContext';
 import { useAuth } from '../context/AuthContext';
-import { getInitials, USER_COLOR_PALETTE } from '../constants/data';
+import { getInitials, USER_COLOR_PALETTE, isValidPasswordFormat, PASSWORD_RULE_MESSAGE } from '../constants/data';
 import { X, UserPlus, Trash2, Users, ShieldAlert, Check, RefreshCw, Eye, EyeOff } from 'lucide-react';
 
 const ROLES = ['Admin', 'Project Manager', 'Developer', 'Tester'];
@@ -53,8 +53,8 @@ export const UserModal = () => {
         errors.email = 'A team member with this email already exists';
       }
     }
-    if (password && password.length < 6) {
-      errors.password = 'Password must be at least 6 characters';
+    if (password && !isValidPasswordFormat(password)) {
+      errors.password = PASSWORD_RULE_MESSAGE;
     }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -312,7 +312,8 @@ export const UserModal = () => {
                         type={showPassword ? 'text' : 'password'}
                         className="form-input"
                         style={{ paddingRight: '34px' }}
-                        placeholder="Default: Welcome@123"
+                        placeholder="Default: user1234 (4 letters + 4 numbers)"
+                        maxLength={8}
                         value={password}
                         onChange={(e) => {
                           setPassword(e.target.value);

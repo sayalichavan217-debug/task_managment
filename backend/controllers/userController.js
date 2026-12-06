@@ -1,7 +1,12 @@
 import User, { VALID_ROLES } from '../models/User.js';
 import Task from '../models/Task.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
-import { USER_COLOR_PALETTE, generateNextSequentialId } from '../utils/tokenCookie.js';
+import {
+  USER_COLOR_PALETTE,
+  PASSWORD_RULE_MESSAGE,
+  isValidPasswordFormat,
+  generateNextSequentialId
+} from '../utils/tokenCookie.js';
 
 // @desc    Get all team members
 // @route   GET /api/users
@@ -44,9 +49,9 @@ export const createUser = asyncHandler(async (req, res) => {
     throw new Error(`Invalid role. Must be one of: ${VALID_ROLES.join(', ')}`);
   }
 
-  if (password !== undefined && String(password).trim() !== '' && String(password).length < 6) {
+  if (password !== undefined && String(password).trim() !== '' && !isValidPasswordFormat(String(password))) {
     res.status(400);
-    throw new Error('Password must be at least 6 characters');
+    throw new Error(PASSWORD_RULE_MESSAGE);
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
@@ -64,7 +69,7 @@ export const createUser = asyncHandler(async (req, res) => {
     id: nextId,
     name: String(name).trim(),
     email: normalizedEmail,
-    password: password && String(password).trim() ? String(password) : 'Welcome@123',
+    password: password && String(password).trim() ? String(password) : 'user1234',
     role: role || 'Developer',
     color: color || defaultColor
   });
@@ -122,9 +127,9 @@ export const updateUser = asyncHandler(async (req, res) => {
   }
 
   if (password !== undefined && String(password).trim() !== '') {
-    if (String(password).length < 6) {
+    if (!isValidPasswordFormat(String(password))) {
       res.status(400);
-      throw new Error('Password must be at least 6 characters');
+      throw new Error(PASSWORD_RULE_MESSAGE);
     }
     user.password = String(password);
   }

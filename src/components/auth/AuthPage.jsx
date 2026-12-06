@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { isValidPasswordFormat, PASSWORD_RULE_MESSAGE } from '../../constants/data';
 import { Lock, Mail, User, KeyRound, ArrowLeft, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 const ROLES = ['Admin', 'Project Manager', 'Developer', 'Tester'];
@@ -41,6 +42,10 @@ export const AuthPage = () => {
       setError('Please enter your email and password.');
       return;
     }
+    if (!isValidPasswordFormat(password)) {
+      setError(PASSWORD_RULE_MESSAGE);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -59,8 +64,8 @@ export const AuthPage = () => {
       setError('Name, email, and password are required.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (!isValidPasswordFormat(password)) {
+      setError(PASSWORD_RULE_MESSAGE);
       return;
     }
 
@@ -106,8 +111,12 @@ export const AuthPage = () => {
   const handleResetSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!resetToken.trim() || !newPassword || newPassword.length < 6) {
-      setError('Reset token and a new password (min 6 characters) are required.');
+    if (!resetToken.trim() || !newPassword) {
+      setError('Reset token and new password are required.');
+      return;
+    }
+    if (!isValidPasswordFormat(newPassword)) {
+      setError(PASSWORD_RULE_MESSAGE);
       return;
     }
 
@@ -302,7 +311,8 @@ export const AuthPage = () => {
                   type={showPassword ? 'text' : 'password'}
                   className="form-input"
                   style={{ paddingLeft: '32px', paddingRight: '36px' }}
-                  placeholder="Enter your password"
+                  placeholder="4 letters & 4 numbers (e.g. pass1234)"
+                  maxLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
@@ -355,7 +365,7 @@ export const AuthPage = () => {
               }}
             >
               <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                Demo Accounts (select role, then enter password: <code>password123</code>)
+                Demo Accounts (select role, then enter password: <code>pass1234</code>)
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {DEMO_ACCOUNTS.map((acc) => (
@@ -435,7 +445,8 @@ export const AuthPage = () => {
                     type={showPassword ? 'text' : 'password'}
                     className="form-input"
                     style={{ paddingRight: '34px' }}
-                    placeholder="Min 6 characters"
+                    placeholder="4 letters + 4 numbers"
+                    maxLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -566,7 +577,8 @@ export const AuthPage = () => {
                   type={showPassword ? 'text' : 'password'}
                   className="form-input"
                   style={{ paddingRight: '36px' }}
-                  placeholder="Min 6 characters"
+                  placeholder="4 letters + 4 numbers (e.g. pass1234)"
+                  maxLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required

@@ -3,7 +3,7 @@ import Task from '../models/Task.js';
 import User from '../models/User.js';
 import Project from '../models/Project.js';
 
-const DEFAULT_DEMO_PASSWORD = 'password123';
+const DEFAULT_DEMO_PASSWORD = 'pass1234';
 
 export const DEFAULT_PROJECTS = [
   {
