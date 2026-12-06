@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { Lock, Mail, User, KeyRound, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Lock, Mail, User, KeyRound, ArrowLeft, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 const ROLES = ['Admin', 'Project Manager', 'Developer', 'Tester'];
 
@@ -21,12 +21,15 @@ export const AuthPage = () => {
   const [role, setRole] = useState('Developer');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const loginPasswordRef = useRef(null);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
+    setShowPassword(false);
     setError('');
     setInfoMessage('');
   };
@@ -34,7 +37,7 @@ export const AuthPage = () => {
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!email.trim() || !password) {
+    if (!email.trim() || !password.trim()) {
       setError('Please enter your email and password.');
       return;
     }
@@ -118,18 +121,13 @@ export const AuthPage = () => {
     }
   };
 
-  const handleDemoFill = async (demoEmail) => {
+  const handleDemoFill = (demoEmail) => {
     setError('');
     setEmail(demoEmail);
-    setPassword('password123');
-    setSubmitting(true);
-    try {
-      await login(demoEmail, 'password123');
-    } catch (err) {
-      setError(err.message || 'Demo login failed');
-    } finally {
-      setSubmitting(false);
-    }
+    setPassword('');
+    setTimeout(() => {
+      loginPasswordRef.current?.focus();
+    }, 0);
   };
 
   return (
@@ -279,6 +277,7 @@ export const AuthPage = () => {
                   placeholder="name@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  required
                   autoFocus
                 />
               </div>
@@ -298,22 +297,48 @@ export const AuthPage = () => {
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <Lock size={14} style={{ position: 'absolute', left: '10px', color: 'var(--text-tertiary)' }} />
                 <input
+                  ref={loginPasswordRef}
                   id="login-password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   className="form-input"
-                  style={{ paddingLeft: '32px' }}
+                  style={{ paddingLeft: '32px', paddingRight: '36px' }}
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: '8px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '4px',
+                    color: 'var(--text-tertiary)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
               </div>
             </div>
 
             <button
               type="submit"
               className="btn-primary"
-              disabled={submitting}
-              style={{ width: '100%', padding: '9px 14px', fontWeight: 600 }}
+              disabled={submitting || !email.trim() || !password.trim()}
+              style={{
+                width: '100%',
+                padding: '9px 14px',
+                fontWeight: 600,
+                opacity: submitting || !email.trim() || !password.trim() ? 0.6 : 1,
+                cursor: submitting || !email.trim() || !password.trim() ? 'not-allowed' : 'pointer'
+              }}
             >
               {submitting ? 'Signing in...' : 'Sign In to Workspace'}
             </button>
@@ -330,7 +355,7 @@ export const AuthPage = () => {
               }}
             >
               <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                Quick Sign-In (Demo Accounts — password: <code>password123</code>)
+                Demo Accounts (select role, then enter password: <code>password123</code>)
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                 {DEMO_ACCOUNTS.map((acc) => (
@@ -404,14 +429,36 @@ export const AuthPage = () => {
             <div className="form-grid-2">
               <div className="form-group">
                 <label className="form-label" htmlFor="reg-password">Password</label>
-                <input
-                  id="reg-password"
-                  type="password"
-                  className="form-input"
-                  placeholder="Min 6 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <input
+                    id="reg-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="form-input"
+                    style={{ paddingRight: '34px' }}
+                    placeholder="Min 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                    style={{
+                      position: 'absolute',
+                      right: '8px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '4px',
+                      color: 'var(--text-tertiary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                </div>
               </div>
 
               <div className="form-group">
@@ -513,15 +560,37 @@ export const AuthPage = () => {
 
             <div className="form-group">
               <label className="form-label" htmlFor="reset-new-password">New Password</label>
-              <input
-                id="reset-new-password"
-                type="password"
-                className="form-input"
-                placeholder="Min 6 characters"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoFocus
-              />
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <input
+                  id="reset-new-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="form-input"
+                  style={{ paddingRight: '36px' }}
+                  placeholder="Min 6 characters"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: '8px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '4px',
+                    color: 'var(--text-tertiary)',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              </div>
             </div>
 
             <button type="submit" className="btn-primary" disabled={submitting}>

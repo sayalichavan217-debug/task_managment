@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useBoard } from '../context/BoardContext';
 import { useAuth } from '../context/AuthContext';
 import { getInitials, USER_COLOR_PALETTE } from '../constants/data';
-import { X, UserPlus, Trash2, Users, ShieldAlert, Check, RefreshCw } from 'lucide-react';
+import { X, UserPlus, Trash2, Users, ShieldAlert, Check, RefreshCw, Eye, EyeOff } from 'lucide-react';
 
 const ROLES = ['Admin', 'Project Manager', 'Developer', 'Tester'];
 
@@ -24,6 +24,7 @@ export const UserModal = () => {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('Developer');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [selectedColor, setSelectedColor] = useState(USER_COLOR_PALETTE[0]);
   const [formErrors, setFormErrors] = useState({});
 
@@ -305,17 +306,38 @@ export const UserModal = () => {
                     <label className="form-label" htmlFor="new-user-password">
                       Initial Password (optional)
                     </label>
-                    <input
-                      id="new-user-password"
-                      type="password"
-                      className="form-input"
-                      placeholder="Default: Welcome@123"
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (formErrors.password) setFormErrors((p) => ({ ...p, password: '' }));
-                      }}
-                    />
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                      <input
+                        id="new-user-password"
+                        type={showPassword ? 'text' : 'password'}
+                        className="form-input"
+                        style={{ paddingRight: '34px' }}
+                        placeholder="Default: Welcome@123"
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (formErrors.password) setFormErrors((p) => ({ ...p, password: '' }));
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                        style={{
+                          position: 'absolute',
+                          right: '8px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '4px',
+                          color: 'var(--text-tertiary)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    </div>
                     {formErrors.password && (
                       <span style={{ fontSize: '11px', color: 'var(--color-urgent)', marginTop: '2px' }}>
                         {formErrors.password}
