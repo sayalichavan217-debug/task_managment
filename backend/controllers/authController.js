@@ -192,7 +192,9 @@ const getGoogleOAuthConfig = () => ({
   clientUrl: (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim()
 });
 
-const findOrCreateGoogleUser = async ({ email, name, googleId = '' }) => {
+const VALID_AUTH_PROVIDERS = ['google', 'microsoft', 'apple', 'slack', 'passkey'];
+
+const findOrCreateProviderUser = async ({ provider = 'google', email, name, providerId = '' }) => {
   const normalizedEmail = String(email).trim().toLowerCase();
   let user = await User.findOne({ email: normalizedEmail });
 
@@ -212,13 +214,22 @@ const findOrCreateGoogleUser = async ({ email, name, googleId = '' }) => {
       name: derivedName,
       email: normalizedEmail,
       role: 'Developer',
-      authProvider: 'google',
-      googleId: String(googleId || ''),
+      authProvider: provider,
+      googleId: provider === 'google' ? String(providerId || '') : '',
+      providerId: String(providerId || ''),
       color: defaultColor
     });
-  } else if (googleId && !user.googleId) {
-    user.googleId = String(googleId);
-    await user.save();
+  } else {
+    let changed = false;
+    if (providerId && !user.providerId) {
+      user.providerId = String(providerId);
+      changed = true;
+    }
+    if (provider === 'google' && providerId && !user.googleId) {
+      user.googleId = String(providerId);
+      changed = true;
+    }
+    if (changed) await user.save();
   }
 
   return user;
@@ -290,10 +301,11 @@ export const googleOAuthCallback = asyncHandler(async (req, res) => {
     return res.redirect(`${clientUrl}/?authError=google_email_missing`);
   }
 
-  const user = await findOrCreateGoogleUser({
+  const user = await findOrCreateProviderUser({
+    provider: 'google',
     email: profile.email,
     name: profile.name,
-    googleId: profile.id
+    providerId: profile.id
   });
 
   const isProd = process.env.NODE_ENV === 'production';
@@ -322,6 +334,36 @@ export const googleAuth = asyncHandler(async (req, res) => {
     throw new Error('Please provide a valid Google email address');
   }
 
-  const user = await findOrCreateGoogleUser({ email, name, googleId });
+  const user = await findOrCreateProviderUser({
+    provider: 'google',
+    email,
+    name,
+    providerId: googleId
+  });
   sendTokenCookie(res, user, 200, 'Connected with Google');
+});
+
+// @desc    Connect / Sign in with Passkey, Google, Microsoft, Apple, or Slack
+// @route   POST /api/auth/social
+export const socialAuth = asyncHandler(async (req, res) => {
+  const { provider = 'google', email, name, providerId } = req.body;
+  const normalizedProvider = String(provider).trim().toLowerCase();
+
+  if (!VALID_AUTH_PROVIDERS.includes(normalizedProvider)) {
+    res.status(400);
+    throw new Error(`Unsupported auth provider. Must be one of: ${VALID_AUTH_PROVIDERS.join(', ')}`);
+  }
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+    res.status(400);
+    throw new Error('Please provide a valid email address');
+  }
+
+  const user = await findOrCreateProviderUser({
+    provider: normalizedProvider,
+    email,
+    name,
+    providerId
+  });
+  sendTokenCookie(res, user, 200, `Connected with ${normalizedProvider}`);
 });

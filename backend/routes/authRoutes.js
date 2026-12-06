@@ -10,7 +10,8 @@ import {
   getGoogleAuthConfig,
   googleOAuthRedirect,
   googleOAuthCallback,
-  googleAuth
+  googleAuth,
+  socialAuth
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
@@ -27,6 +28,7 @@ router.get('/google/config', getGoogleAuthConfig);
 router.get('/google', googleOAuthRedirect);
 router.get('/google/callback', googleOAuthCallback);
 router.post('/google', googleAuth);
+router.post('/social', socialAuth);
 
 router.get('/me', protect, getMe);
 router.patch('/preferences', protect, updatePreferences);

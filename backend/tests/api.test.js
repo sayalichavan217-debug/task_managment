@@ -174,6 +174,18 @@ test('Auth: register, login with HttpOnly cookie, getMe, preferences, forgot/res
   assert.ok(gCookie);
   const gBody = await gRes.json();
   assert.equal(gBody.data.authProvider, 'google');
+
+  // Social / Passkey providers (passkey, microsoft, apple, slack)
+  for (const provider of ['passkey', 'microsoft', 'apple', 'slack']) {
+    const sRes = await apiFetch('/auth/social', {
+      method: 'POST',
+      body: { provider, email: `${provider}.user@example.com` }
+    });
+    assert.equal(sRes.status, 200);
+    extractTokenCookie(sRes);
+    const sBody = await sRes.json();
+    assert.equal(sBody.data.authProvider, provider);
+  }
 });
 
 test('RBAC: Admin, Project Manager, Developer, and Tester permissions are enforced', async () => {

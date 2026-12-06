@@ -46,6 +46,11 @@ export const authApi = {
   googleLogin: async (payload) => {
     const { data } = await axiosClient.post('/auth/google', payload);
     return data.data;
+  },
+
+  socialLogin: async (payload) => {
+    const { data } = await axiosClient.post('/auth/social', payload);
+    return data.data;
   }
 };
 

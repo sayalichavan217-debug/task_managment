@@ -44,10 +44,14 @@ const userSchema = new mongoose.Schema(
     },
     authProvider: {
       type: String,
-      enum: ['local', 'google'],
+      enum: ['local', 'google', 'microsoft', 'apple', 'slack', 'passkey'],
       default: 'local'
     },
     googleId: {
+      type: String,
+      default: ''
+    },
+    providerId: {
       type: String,
       default: ''
     },

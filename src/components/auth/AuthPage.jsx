@@ -13,8 +13,76 @@ const DEMO_ACCOUNTS = [
   { label: 'Tester', email: 'elena.b@jira.internal', role: 'Tester', color: '#DC2626' }
 ];
 
+const SOCIAL_PROVIDERS = [
+  {
+    id: 'google',
+    label: 'Google',
+    title: 'Continue with Google',
+    emailPlaceholder: 'Enter your Google email'
+  },
+  {
+    id: 'microsoft',
+    label: 'Microsoft',
+    title: 'Continue with Microsoft',
+    emailPlaceholder: 'Enter your Microsoft email'
+  },
+  {
+    id: 'apple',
+    label: 'Apple',
+    title: 'Continue with Apple',
+    emailPlaceholder: 'Enter your Apple ID email'
+  },
+  {
+    id: 'slack',
+    label: 'Slack',
+    title: 'Continue with Slack',
+    emailPlaceholder: 'Enter your Slack email'
+  }
+];
+
+const ProviderIcon = ({ id, size = 18 }) => {
+  if (id === 'passkey') {
+    return <KeyRound size={size} strokeWidth={2} />;
+  }
+  if (id === 'google') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
+      </svg>
+    );
+  }
+  if (id === 'microsoft') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="2" width="9.5" height="9.5" fill="#F25022" />
+        <rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00" />
+        <rect x="2" y="12.5" width="9.5" height="9.5" fill="#00A4EF" />
+        <rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#FFB900" />
+      </svg>
+    );
+  }
+  if (id === 'apple') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#E01E5A" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zm1.271 0a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313z" />
+      <path fill="#36C5F0" d="M8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zm0 1.271a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312z" />
+      <path fill="#2EB67D" d="M18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zm-1.27 0a2.528 2.528 0 0 1-2.522 2.521 2.527 2.527 0 0 1-2.521-2.521V2.522A2.527 2.527 0 0 1 15.164 0a2.528 2.528 0 0 1 2.522 2.522v6.312z" />
+      <path fill="#ECB22E" d="M15.164 18.956a2.528 2.528 0 0 1 2.522 2.522A2.528 2.528 0 0 1 15.164 24a2.527 2.527 0 0 1-2.521-2.522v-2.522h2.521zm0-1.27a2.527 2.527 0 0 1-2.521-2.522 2.527 2.527 0 0 1 2.521-2.521h6.314A2.528 2.528 0 0 1 24 15.164a2.528 2.528 0 0 1-2.522 2.522h-6.314z" />
+    </svg>
+  );
+};
+
 export const AuthPage = () => {
-  const { login, register, googleLogin, forgotPassword, resetPassword } = useAuth();
+  const { login, register, socialLogin, forgotPassword, resetPassword } = useAuth();
 
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot' | 'reset'
   const [name, setName] = useState('');
@@ -24,10 +92,10 @@ export const AuthPage = () => {
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
-  const [googleEmail, setGoogleEmail] = useState('');
-  const [googleName, setGoogleName] = useState('');
-  const [googleError, setGoogleError] = useState('');
+  const [activeProvider, setActiveProvider] = useState(null);
+  const [providerEmail, setProviderEmail] = useState('');
+  const [providerName, setProviderName] = useState('');
+  const [providerError, setProviderError] = useState('');
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -144,43 +212,47 @@ export const AuthPage = () => {
     }, 0);
   };
 
-  const handleGoogleButtonClick = async () => {
+  const handleProviderButtonClick = async (provider) => {
     setError('');
-    setGoogleError('');
-    try {
-      const cfg = await authApi.getGoogleConfig();
-      if (cfg?.oauthEnabled) {
-        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-        window.location.href = `${apiBase}/auth/google`;
-        return;
+    setProviderError('');
+    if (provider.id === 'google') {
+      try {
+        const cfg = await authApi.getGoogleConfig();
+        if (cfg?.oauthEnabled) {
+          const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+          window.location.href = `${apiBase}/auth/google`;
+          return;
+        }
+      } catch {
+        // Fallback to local Google Connect modal
       }
-    } catch {
-      // Fallback to local Google Connect modal
     }
 
-    setGoogleEmail(email.trim() || '');
-    setGoogleName('');
-    setIsGoogleModalOpen(true);
+    setProviderEmail(email.trim() || '');
+    setProviderName('');
+    setActiveProvider(provider);
   };
 
-  const handleGoogleConnectSubmit = async (e) => {
+  const handleProviderConnectSubmit = async (e) => {
     e.preventDefault();
-    setGoogleError('');
-    const targetEmail = googleEmail.trim();
+    if (!activeProvider) return;
+    setProviderError('');
+    const targetEmail = providerEmail.trim();
     if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-      setGoogleError('Please enter a valid Google email address.');
+      setProviderError('Please enter a valid email address.');
       return;
     }
 
     setSubmitting(true);
     try {
-      await googleLogin({
+      await socialLogin({
+        provider: activeProvider.id,
         email: targetEmail,
-        name: googleName.trim() || undefined
+        name: providerName.trim() || undefined
       });
-      setIsGoogleModalOpen(false);
+      setActiveProvider(null);
     } catch (err) {
-      setGoogleError(err.message || 'Could not connect Google account.');
+      setProviderError(err.message || `Could not connect ${activeProvider.label} account.`);
     } finally {
       setSubmitting(false);
     }
@@ -445,7 +517,7 @@ export const AuthPage = () => {
               </div>
             </div>
 
-            {/* Or continue with Google */}
+            {/* Or login with Passkey */}
             <div
               style={{
                 marginTop: '4px',
@@ -458,12 +530,19 @@ export const AuthPage = () => {
               }}
             >
               <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                Or continue with:
+                Or login with:
               </span>
               <button
                 type="button"
                 disabled={submitting}
-                onClick={handleGoogleButtonClick}
+                onClick={() =>
+                  handleProviderButtonClick({
+                    id: 'passkey',
+                    label: 'Passkey',
+                    title: 'Sign in with Passkey',
+                    emailPlaceholder: 'Enter your email'
+                  })
+                }
                 className="btn-secondary"
                 style={{
                   width: '100%',
@@ -478,26 +557,47 @@ export const AuthPage = () => {
                   border: '1px solid var(--border-medium)'
                 }}
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                  />
-                </svg>
-                <span>Google</span>
+                <ProviderIcon id="passkey" size={18} />
+                <span>Passkey</span>
               </button>
+            </div>
+
+            {/* Or continue with: Google, Microsoft, Apple, Slack */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                Or continue with:
+              </span>
+              {SOCIAL_PROVIDERS.map((provider) => (
+                <button
+                  key={provider.id}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleProviderButtonClick(provider)}
+                  className="btn-secondary"
+                  style={{
+                    width: '100%',
+                    padding: '9px 14px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '10px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-medium)'
+                  }}
+                >
+                  <ProviderIcon id={provider.id} size={18} />
+                  <span>{provider.label}</span>
+                </button>
+              ))}
             </div>
           </form>
         )}
@@ -714,11 +814,11 @@ export const AuthPage = () => {
         )}
       </div>
 
-      {/* Google Account Connect Modal (local OAuth fallback) */}
-      {isGoogleModalOpen && (
+      {/* Provider Account Connect Modal (Passkey / Google / Microsoft / Apple / Slack) */}
+      {activeProvider && (
         <div
           className="modal-backdrop"
-          onClick={() => setIsGoogleModalOpen(false)}
+          onClick={() => setActiveProvider(null)}
           role="presentation"
           style={{ zIndex: 1100 }}
         >
@@ -727,38 +827,33 @@ export const AuthPage = () => {
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            aria-labelledby="google-connect-title"
+            aria-labelledby="provider-connect-title"
             style={{ maxWidth: '400px' }}
           >
             <div className="modal-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-                  <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-                </svg>
-                <h3 id="google-connect-title" className="modal-title" style={{ fontSize: '15px' }}>
-                  Continue with Google
+                <ProviderIcon id={activeProvider.id} size={18} />
+                <h3 id="provider-connect-title" className="modal-title" style={{ fontSize: '15px' }}>
+                  {activeProvider.title}
                 </h3>
               </div>
               <button
                 type="button"
                 className="modal-close-btn"
-                onClick={() => setIsGoogleModalOpen(false)}
+                onClick={() => setActiveProvider(null)}
                 title="Close"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <form onSubmit={handleGoogleConnectSubmit}>
+            <form onSubmit={handleProviderConnectSubmit}>
               <div className="modal-body" style={{ gap: '12px' }}>
                 <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  Enter your Google account email to connect and sign into the Jira Agile workspace.
+                  Enter your {activeProvider.label} account email to connect and sign into the Jira Agile workspace.
                 </p>
 
-                {googleError && (
+                {providerError && (
                   <div
                     role="alert"
                     style={{
@@ -769,37 +864,37 @@ export const AuthPage = () => {
                       fontSize: '12px'
                     }}
                   >
-                    {googleError}
+                    {providerError}
                   </div>
                 )}
 
                 <div className="form-group">
-                  <label className="form-label" htmlFor="google-email-input">
-                    Google Email <span className="required-star">*</span>
+                  <label className="form-label" htmlFor="provider-email-input">
+                    Email <span className="required-star">*</span>
                   </label>
                   <input
-                    id="google-email-input"
+                    id="provider-email-input"
                     type="email"
                     className="form-input"
-                    placeholder="Enter your email"
-                    value={googleEmail}
-                    onChange={(e) => setGoogleEmail(e.target.value)}
+                    placeholder={activeProvider.emailPlaceholder || 'Enter your email'}
+                    value={providerEmail}
+                    onChange={(e) => setProviderEmail(e.target.value)}
                     required
                     autoFocus
                   />
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" htmlFor="google-name-input">
+                  <label className="form-label" htmlFor="provider-name-input">
                     Display Name (optional)
                   </label>
                   <input
-                    id="google-name-input"
+                    id="provider-name-input"
                     type="text"
                     className="form-input"
                     placeholder="e.g. Sayali Chavan"
-                    value={googleName}
-                    onChange={(e) => setGoogleName(e.target.value)}
+                    value={providerName}
+                    onChange={(e) => setProviderName(e.target.value)}
                   />
                 </div>
               </div>
@@ -808,7 +903,7 @@ export const AuthPage = () => {
                 <button
                   type="button"
                   className="btn-secondary"
-                  onClick={() => setIsGoogleModalOpen(false)}
+                  onClick={() => setActiveProvider(null)}
                   disabled={submitting}
                 >
                   Cancel
@@ -816,9 +911,9 @@ export const AuthPage = () => {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={submitting || !googleEmail.trim()}
+                  disabled={submitting || !providerEmail.trim()}
                 >
-                  {submitting ? 'Connecting...' : 'Connect Google'}
+                  {submitting ? 'Connecting...' : `Continue with ${activeProvider.label}`}
                 </button>
               </div>
             </form>
