@@ -6,7 +6,11 @@ import {
   getMe,
   updatePreferences,
   forgotPassword,
-  resetPassword
+  resetPassword,
+  getGoogleAuthConfig,
+  googleOAuthRedirect,
+  googleOAuthCallback,
+  googleAuth
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
@@ -18,6 +22,11 @@ router.post('/logout', logout);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password/:token', resetPassword);
 router.put('/reset-password/:token', resetPassword);
+
+router.get('/google/config', getGoogleAuthConfig);
+router.get('/google', googleOAuthRedirect);
+router.get('/google/callback', googleOAuthCallback);
+router.post('/google', googleAuth);
 
 router.get('/me', protect, getMe);
 router.patch('/preferences', protect, updatePreferences);

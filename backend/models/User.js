@@ -42,6 +42,15 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: '#3B82F6'
     },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local'
+    },
+    googleId: {
+      type: String,
+      default: ''
+    },
     preferences: {
       theme: {
         type: String,

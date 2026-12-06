@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { authApi } from '../../api/taskApi';
 import { isValidPasswordFormat, PASSWORD_RULE_MESSAGE } from '../../constants/data';
-import { Lock, Mail, User, KeyRound, ArrowLeft, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Lock, Mail, User, KeyRound, ArrowLeft, CheckCircle2, AlertCircle, Eye, EyeOff, X } from 'lucide-react';
 
 const ROLES = ['Admin', 'Project Manager', 'Developer', 'Tester'];
 
@@ -13,7 +14,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export const AuthPage = () => {
-  const { login, register, forgotPassword, resetPassword } = useAuth();
+  const { login, register, googleLogin, forgotPassword, resetPassword } = useAuth();
 
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot' | 'reset'
   const [name, setName] = useState('');
@@ -23,6 +24,10 @@ export const AuthPage = () => {
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
+  const [googleEmail, setGoogleEmail] = useState('');
+  const [googleName, setGoogleName] = useState('');
+  const [googleError, setGoogleError] = useState('');
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -137,6 +142,48 @@ export const AuthPage = () => {
     setTimeout(() => {
       loginPasswordRef.current?.focus();
     }, 0);
+  };
+
+  const handleGoogleButtonClick = async () => {
+    setError('');
+    setGoogleError('');
+    try {
+      const cfg = await authApi.getGoogleConfig();
+      if (cfg?.oauthEnabled) {
+        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+        window.location.href = `${apiBase}/auth/google`;
+        return;
+      }
+    } catch {
+      // Fallback to local Google Connect modal
+    }
+
+    setGoogleEmail(email.trim() || '');
+    setGoogleName('');
+    setIsGoogleModalOpen(true);
+  };
+
+  const handleGoogleConnectSubmit = async (e) => {
+    e.preventDefault();
+    setGoogleError('');
+    const targetEmail = googleEmail.trim();
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setGoogleError('Please enter a valid Google email address.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await googleLogin({
+        email: targetEmail,
+        name: googleName.trim() || undefined
+      });
+      setIsGoogleModalOpen(false);
+    } catch (err) {
+      setGoogleError(err.message || 'Could not connect Google account.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -283,7 +330,7 @@ export const AuthPage = () => {
                   type="email"
                   className="form-input"
                   style={{ paddingLeft: '32px' }}
-                  placeholder="name@company.com"
+                  placeholder="Enter your email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -311,7 +358,7 @@ export const AuthPage = () => {
                   type={showPassword ? 'text' : 'password'}
                   className="form-input"
                   style={{ paddingLeft: '32px', paddingRight: '36px' }}
-                  placeholder="4 letters & 4 numbers (e.g. pass1234)"
+                  placeholder=""
                   maxLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -397,6 +444,61 @@ export const AuthPage = () => {
                 ))}
               </div>
             </div>
+
+            {/* Or continue with Google */}
+            <div
+              style={{
+                marginTop: '4px',
+                paddingTop: '14px',
+                borderTop: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '10px'
+              }}
+            >
+              <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                Or continue with:
+              </span>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleGoogleButtonClick}
+                className="btn-secondary"
+                style={{
+                  width: '100%',
+                  padding: '9px 14px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '10px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  backgroundColor: 'var(--bg-surface)',
+                  border: '1px solid var(--border-medium)'
+                }}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                  />
+                </svg>
+                <span>Google</span>
+              </button>
+            </div>
           </form>
         )}
 
@@ -445,7 +547,7 @@ export const AuthPage = () => {
                     type={showPassword ? 'text' : 'password'}
                     className="form-input"
                     style={{ paddingRight: '34px' }}
-                    placeholder="4 letters + 4 numbers"
+                    placeholder=""
                     maxLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -577,7 +679,7 @@ export const AuthPage = () => {
                   type={showPassword ? 'text' : 'password'}
                   className="form-input"
                   style={{ paddingRight: '36px' }}
-                  placeholder="4 letters + 4 numbers (e.g. pass1234)"
+                  placeholder=""
                   maxLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -611,6 +713,118 @@ export const AuthPage = () => {
           </form>
         )}
       </div>
+
+      {/* Google Account Connect Modal (local OAuth fallback) */}
+      {isGoogleModalOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setIsGoogleModalOpen(false)}
+          role="presentation"
+          style={{ zIndex: 1100 }}
+        >
+          <div
+            className="modal-dialog"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="google-connect-title"
+            style={{ maxWidth: '400px' }}
+          >
+            <div className="modal-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+                  <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
+                </svg>
+                <h3 id="google-connect-title" className="modal-title" style={{ fontSize: '15px' }}>
+                  Continue with Google
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setIsGoogleModalOpen(false)}
+                title="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleGoogleConnectSubmit}>
+              <div className="modal-body" style={{ gap: '12px' }}>
+                <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  Enter your Google account email to connect and sign into the Jira Agile workspace.
+                </p>
+
+                {googleError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      backgroundColor: 'rgba(220, 38, 38, 0.1)',
+                      color: 'var(--color-urgent)',
+                      fontSize: '12px'
+                    }}
+                  >
+                    {googleError}
+                  </div>
+                )}
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="google-email-input">
+                    Google Email <span className="required-star">*</span>
+                  </label>
+                  <input
+                    id="google-email-input"
+                    type="email"
+                    className="form-input"
+                    placeholder="Enter your email"
+                    value={googleEmail}
+                    onChange={(e) => setGoogleEmail(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label" htmlFor="google-name-input">
+                    Display Name (optional)
+                  </label>
+                  <input
+                    id="google-name-input"
+                    type="text"
+                    className="form-input"
+                    placeholder="e.g. Sayali Chavan"
+                    value={googleName}
+                    onChange={(e) => setGoogleName(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setIsGoogleModalOpen(false)}
+                  disabled={submitting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={submitting || !googleEmail.trim()}
+                >
+                  {submitting ? 'Connecting...' : 'Connect Google'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

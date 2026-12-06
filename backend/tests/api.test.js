@@ -161,6 +161,19 @@ test('Auth: register, login with HttpOnly cookie, getMe, preferences, forgot/res
   assert.equal(logoutRes.status, 200);
   const clearedHeader = logoutRes.headers.get('set-cookie') || '';
   assert.match(clearedHeader, /token=;/);
+
+  // Google Connect endpoint creates/links user and sets HttpOnly cookie
+  const gCfgRes = await apiFetch('/auth/google/config');
+  assert.equal(gCfgRes.status, 200);
+  const gRes = await apiFetch('/auth/google', {
+    method: 'POST',
+    body: { email: 'google.user@gmail.com', name: 'Google User' }
+  });
+  assert.equal(gRes.status, 200);
+  const gCookie = extractTokenCookie(gRes);
+  assert.ok(gCookie);
+  const gBody = await gRes.json();
+  assert.equal(gBody.data.authProvider, 'google');
 });
 
 test('RBAC: Admin, Project Manager, Developer, and Tester permissions are enforced', async () => {

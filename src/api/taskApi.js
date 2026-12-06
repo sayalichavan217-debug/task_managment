@@ -36,6 +36,16 @@ export const authApi = {
   updatePreferences: async (preferences) => {
     const { data } = await axiosClient.patch('/auth/preferences', preferences);
     return data.data;
+  },
+
+  getGoogleConfig: async () => {
+    const { data } = await axiosClient.get('/auth/google/config');
+    return data;
+  },
+
+  googleLogin: async (payload) => {
+    const { data } = await axiosClient.post('/auth/google', payload);
+    return data.data;
   }
 };
 

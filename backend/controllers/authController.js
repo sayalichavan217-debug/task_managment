@@ -183,3 +183,145 @@ export const resetPassword = asyncHandler(async (req, res) => {
 
   sendTokenCookie(res, user, 200, 'Password reset successful');
 });
+
+const getGoogleOAuthConfig = () => ({
+  clientId: process.env.GOOGLE_CLIENT_ID || '',
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  redirectUri:
+    process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5000/api/auth/google/callback',
+  clientUrl: (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim()
+});
+
+const findOrCreateGoogleUser = async ({ email, name, googleId = '' }) => {
+  const normalizedEmail = String(email).trim().toLowerCase();
+  let user = await User.findOne({ email: normalizedEmail });
+
+  if (!user) {
+    const totalUsers = await User.countDocuments();
+    const nextId = await generateNextSequentialId(User, 'USR', 100);
+    const defaultColor = USER_COLOR_PALETTE[totalUsers % USER_COLOR_PALETTE.length];
+    const derivedName =
+      (name && String(name).trim()) ||
+      normalizedEmail
+        .split('@')[0]
+        .replace(/[._-]+/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    user = await User.create({
+      id: nextId,
+      name: derivedName,
+      email: normalizedEmail,
+      role: 'Developer',
+      authProvider: 'google',
+      googleId: String(googleId || ''),
+      color: defaultColor
+    });
+  } else if (googleId && !user.googleId) {
+    user.googleId = String(googleId);
+    await user.save();
+  }
+
+  return user;
+};
+
+// @desc    Check whether Google OAuth2 client credentials are configured
+// @route   GET /api/auth/google/config
+export const getGoogleAuthConfig = asyncHandler(async (_req, res) => {
+  const { clientId, clientSecret } = getGoogleOAuthConfig();
+  res.status(200).json({
+    success: true,
+    oauthEnabled: Boolean(clientId && clientSecret)
+  });
+});
+
+// @desc    Redirect to Google OAuth2 consent screen (when configured)
+// @route   GET /api/auth/google
+export const googleOAuthRedirect = asyncHandler(async (_req, res) => {
+  const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig();
+  if (!clientId || !clientSecret) {
+    res.status(400);
+    throw new Error('Google OAuth client credentials are not configured on the server');
+  }
+
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    prompt: 'select_account'
+  });
+
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+// @desc    Handle Google OAuth2 callback
+// @route   GET /api/auth/google/callback
+export const googleOAuthCallback = asyncHandler(async (req, res) => {
+  const { code } = req.query;
+  const { clientId, clientSecret, redirectUri, clientUrl } = getGoogleOAuthConfig();
+
+  if (!code || !clientId || !clientSecret) {
+    return res.redirect(`${clientUrl}/?authError=google_auth_failed`);
+  }
+
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code: String(code),
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code'
+    })
+  });
+
+  const tokenData = await tokenRes.json();
+  if (!tokenData.access_token) {
+    return res.redirect(`${clientUrl}/?authError=google_token_failed`);
+  }
+
+  const profileRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` }
+  });
+  const profile = await profileRes.json();
+
+  if (!profile.email) {
+    return res.redirect(`${clientUrl}/?authError=google_email_missing`);
+  }
+
+  const user = await findOrCreateGoogleUser({
+    email: profile.email,
+    name: profile.name,
+    googleId: profile.id
+  });
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const cookieDays = Number(process.env.JWT_COOKIE_EXPIRE) || 7;
+  const { signJwtToken } = await import('../utils/tokenCookie.js');
+  const jwtToken = signJwtToken(user);
+
+  res.cookie('token', jwtToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'strict' : 'lax',
+    maxAge: cookieDays * 24 * 60 * 60 * 1000,
+    path: '/'
+  });
+
+  res.redirect(clientUrl);
+});
+
+// @desc    Connect / Sign in with Google account and set HttpOnly JWT cookie
+// @route   POST /api/auth/google
+export const googleAuth = asyncHandler(async (req, res) => {
+  const { email, name, googleId } = req.body;
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+    res.status(400);
+    throw new Error('Please provide a valid Google email address');
+  }
+
+  const user = await findOrCreateGoogleUser({ email, name, googleId });
+  sendTokenCookie(res, user, 200, 'Connected with Google');
+});

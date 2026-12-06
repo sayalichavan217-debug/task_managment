@@ -57,6 +57,12 @@ export const AuthProvider = ({ children }) => {
     return user;
   }, []);
 
+  const googleLogin = useCallback(async (payload) => {
+    const user = await authApi.googleLogin(payload);
+    setCurrentUser(user);
+    return user;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
@@ -98,6 +104,7 @@ export const AuthProvider = ({ children }) => {
     authLoading,
     login,
     register,
+    googleLogin,
     logout,
     forgotPassword,
     resetPassword,
