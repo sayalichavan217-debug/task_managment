@@ -1,5 +1,79 @@
 import axiosClient from './axiosClient';
 
+export const authApi = {
+  getMe: async () => {
+    const { data } = await axiosClient.get('/auth/me');
+    return data.data;
+  },
+
+  login: async (credentials) => {
+    const { data } = await axiosClient.post('/auth/login', credentials);
+    return data.data;
+  },
+
+  register: async (payload) => {
+    const { data } = await axiosClient.post('/auth/register', payload);
+    return data.data;
+  },
+
+  logout: async () => {
+    const { data } = await axiosClient.post('/auth/logout');
+    return data;
+  },
+
+  forgotPassword: async (email) => {
+    const { data } = await axiosClient.post('/auth/forgot-password', { email });
+    return data;
+  },
+
+  resetPassword: async (token, password) => {
+    const { data } = await axiosClient.post(`/auth/reset-password/${encodeURIComponent(token)}`, {
+      password
+    });
+    return data;
+  },
+
+  updatePreferences: async (preferences) => {
+    const { data } = await axiosClient.patch('/auth/preferences', preferences);
+    return data.data;
+  }
+};
+
+export const projectApi = {
+  getAllProjects: async () => {
+    const { data } = await axiosClient.get('/projects');
+    return data.data;
+  },
+
+  getProjectById: async (projectId) => {
+    const { data } = await axiosClient.get(`/projects/${encodeURIComponent(projectId)}`);
+    return data.data;
+  },
+
+  createProject: async (projectPayload) => {
+    const { data } = await axiosClient.post('/projects', projectPayload);
+    return data.data;
+  },
+
+  updateProject: async (projectId, updates) => {
+    const { data } = await axiosClient.put(`/projects/${encodeURIComponent(projectId)}`, updates);
+    return data.data;
+  },
+
+  deleteProject: async (projectId) => {
+    const { data } = await axiosClient.delete(`/projects/${encodeURIComponent(projectId)}`);
+    return data;
+  }
+};
+
+export const dashboardApi = {
+  getStats: async (projectId = 'all') => {
+    const params = projectId && projectId !== 'all' ? { projectId } : {};
+    const { data } = await axiosClient.get('/dashboard/stats', { params });
+    return data.data;
+  }
+};
+
 export const taskApi = {
   getAllTasks: async (params = {}) => {
     const { data } = await axiosClient.get('/tasks', { params });
@@ -77,6 +151,11 @@ export const userApi = {
 
   createUser: async (userPayload) => {
     const { data } = await axiosClient.post('/users', userPayload);
+    return data.data;
+  },
+
+  updateUser: async (userId, updates) => {
+    const { data } = await axiosClient.put(`/users/${encodeURIComponent(userId)}`, updates);
     return data.data;
   },
 

@@ -1,21 +1,29 @@
 import React, { useState } from 'react';
 import { useBoard } from '../context/BoardContext';
+import { useAuth } from '../context/AuthContext';
 import { getInitials, USER_COLOR_PALETTE } from '../constants/data';
 import { X, UserPlus, Trash2, Users, ShieldAlert, Check, RefreshCw } from 'lucide-react';
+
+const ROLES = ['Admin', 'Project Manager', 'Developer', 'Tester'];
 
 export const UserModal = () => {
   const {
     users,
-    tasks,
+    allTasks,
     addUser,
+    updateUser,
     deleteUser,
     isUserModalOpen,
-    setIsUserModalOpen,
     closeUserModal
   } = useBoard();
+  const { currentUser, hasRole } = useAuth();
+
+  const isAdmin = hasRole('Admin');
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [role, setRole] = useState('Developer');
+  const [password, setPassword] = useState('');
   const [selectedColor, setSelectedColor] = useState(USER_COLOR_PALETTE[0]);
   const [formErrors, setFormErrors] = useState({});
 
@@ -44,6 +52,9 @@ export const UserModal = () => {
         errors.email = 'A team member with this email already exists';
       }
     }
+    if (password && password.length < 6) {
+      errors.password = 'Password must be at least 6 characters';
+    }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -55,12 +66,16 @@ export const UserModal = () => {
     const created = await addUser({
       name: name.trim(),
       email: email.trim(),
+      role,
+      ...(password.trim() ? { password: password.trim() } : {}),
       color: selectedColor
     });
 
     if (created) {
       setName('');
       setEmail('');
+      setRole('Developer');
+      setPassword('');
       // Pick next palette color automatically for convenience
       const nextIndex = (users.length + 1) % USER_COLOR_PALETTE.length;
       setSelectedColor(USER_COLOR_PALETTE[nextIndex]);
@@ -68,9 +83,9 @@ export const UserModal = () => {
     }
   };
 
-  // Count active tasks for a specific user
+  // Count active tasks across all projects for a specific user
   const getUserTaskCount = (userId, userName) => {
-    return tasks.filter(
+    return allTasks.filter(
       (t) =>
         t.assigneeId === userId ||
         t.assignee === userId ||
@@ -82,7 +97,17 @@ export const UserModal = () => {
     ).length;
   };
 
+  const handleRoleChange = async (user, nextRole) => {
+    if (!isAdmin || user.role === nextRole) return;
+    await updateUser(user.id, { role: nextRole });
+  };
+
   const handleDeleteClick = async (user) => {
+    if (currentUser?.id === user.id) {
+      alert('You cannot delete your own active account.');
+      return;
+    }
+
     const assignedCount = getUserTaskCount(user.id, user.name);
     if (assignedCount > 0) {
       alert(
@@ -122,7 +147,7 @@ export const UserModal = () => {
         aria-modal="true"
         aria-labelledby="user-modal-title"
         style={{
-          maxWidth: '560px',
+          maxWidth: '600px',
           width: '100%',
           maxHeight: '88vh',
           display: 'flex',
@@ -189,216 +214,280 @@ export const UserModal = () => {
             gap: '20px'
           }}
         >
-          {/* Section 1: Add New Member Form */}
-          <div
-            style={{
-              backgroundColor: 'var(--bg-surface-secondary)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-subtle)',
-              padding: '16px'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
-              <UserPlus size={15} color="var(--jira-blue)" />
-              <h3 style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Add New Team Member
-              </h3>
-            </div>
-
-            <form onSubmit={handleCreateUser} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                {/* Full Name */}
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" htmlFor="new-user-name">
-                    Full Name <span className="required-star">*</span>
-                  </label>
-                  <input
-                    id="new-user-name"
-                    type="text"
-                    className="form-input"
-                    placeholder="e.g. Sonia Banvari"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      if (formErrors.name) setFormErrors((p) => ({ ...p, name: '' }));
-                    }}
-                    autoFocus
-                  />
-                  {formErrors.name && (
-                    <span style={{ fontSize: '11px', color: 'var(--color-urgent)', marginTop: '2px' }}>
-                      {formErrors.name}
-                    </span>
-                  )}
-                </div>
-
-                {/* Email Address */}
-                <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" htmlFor="new-user-email">
-                    Email Address <span className="required-star">*</span>
-                  </label>
-                  <input
-                    id="new-user-email"
-                    type="email"
-                    className="form-input"
-                    placeholder="e.g. sonia@example.com"
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (formErrors.email) setFormErrors((p) => ({ ...p, email: '' }));
-                    }}
-                  />
-                  {formErrors.email && (
-                    <span style={{ fontSize: '11px', color: 'var(--color-urgent)', marginTop: '2px' }}>
-                      {formErrors.email}
-                    </span>
-                  )}
-                </div>
+          {/* Section 1: Add New Member Form (Admin Only) */}
+          {isAdmin ? (
+            <div
+              style={{
+                backgroundColor: 'var(--bg-surface-secondary)',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-subtle)',
+                padding: '16px'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
+                <UserPlus size={15} color="var(--jira-blue)" />
+                <h3 style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Add New Team Member
+                </h3>
               </div>
 
-              {/* Avatar Color Picker & Live Preview */}
-              <div className="form-group" style={{ margin: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label className="form-label" style={{ margin: 0 }}>
-                    Avatar Color
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleRandomizeColor}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--jira-blue)',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    <RefreshCw size={11} /> Randomize
-                  </button>
+              <form onSubmit={handleCreateUser} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  {/* Full Name */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" htmlFor="new-user-name">
+                      Full Name <span className="required-star">*</span>
+                    </label>
+                    <input
+                      id="new-user-name"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. Sonia Banvari"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (formErrors.name) setFormErrors((p) => ({ ...p, name: '' }));
+                      }}
+                      autoFocus
+                    />
+                    {formErrors.name && (
+                      <span style={{ fontSize: '11px', color: 'var(--color-urgent)', marginTop: '2px' }}>
+                        {formErrors.name}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Email Address */}
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" htmlFor="new-user-email">
+                      Email Address <span className="required-star">*</span>
+                    </label>
+                    <input
+                      id="new-user-email"
+                      type="email"
+                      className="form-input"
+                      placeholder="e.g. sonia@example.com"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (formErrors.email) setFormErrors((p) => ({ ...p, email: '' }));
+                      }}
+                    />
+                    {formErrors.email && (
+                      <span style={{ fontSize: '11px', color: 'var(--color-urgent)', marginTop: '2px' }}>
+                        {formErrors.email}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '4px' }}>
-                  {/* Color Swatches */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    {USER_COLOR_PALETTE.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setSelectedColor(c)}
+                {/* Role & Optional Password */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" htmlFor="new-user-role">
+                      Role <span className="required-star">*</span>
+                    </label>
+                    <select
+                      id="new-user-role"
+                      className="form-select"
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                    >
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" htmlFor="new-user-password">
+                      Initial Password (optional)
+                    </label>
+                    <input
+                      id="new-user-password"
+                      type="password"
+                      className="form-input"
+                      placeholder="Default: Welcome@123"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (formErrors.password) setFormErrors((p) => ({ ...p, password: '' }));
+                      }}
+                    />
+                    {formErrors.password && (
+                      <span style={{ fontSize: '11px', color: 'var(--color-urgent)', marginTop: '2px' }}>
+                        {formErrors.password}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Avatar Color Picker & Live Preview */}
+                <div className="form-group" style={{ margin: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="form-label" style={{ margin: 0 }}>
+                      Avatar Color
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleRandomizeColor}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--jira-blue)',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <RefreshCw size={11} /> Randomize
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '4px' }}>
+                    {/* Color Swatches */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      {USER_COLOR_PALETTE.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setSelectedColor(c)}
+                          style={{
+                            width: '24px',
+                            height: '24px',
+                            borderRadius: '50%',
+                            backgroundColor: c,
+                            border: selectedColor === c ? '2px solid var(--text-primary)' : '2px solid transparent',
+                            boxShadow: selectedColor === c ? '0 0 0 2px var(--bg-surface)' : 'none',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: 0,
+                            transition: 'transform 0.1s'
+                          }}
+                          title={c}
+                        >
+                          {selectedColor === c && <Check size={12} color="#ffffff" strokeWidth={3} />}
+                        </button>
+                      ))}
+
+                      {/* Custom Native Color Input */}
+                      <label
+                        style={{
+                          position: 'relative',
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '50%',
+                          overflow: 'hidden',
+                          cursor: 'pointer',
+                          display: 'inline-block',
+                          border: '1px dashed var(--border-medium)'
+                        }}
+                        title="Custom color picker"
+                      >
+                        <input
+                          type="color"
+                          value={selectedColor}
+                          onChange={(e) => setSelectedColor(e.target.value)}
+                          style={{
+                            opacity: 0,
+                            width: '100%',
+                            height: '100%',
+                            cursor: 'pointer'
+                          }}
+                        />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            backgroundColor: selectedColor,
+                            pointerEvents: 'none'
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    {/* Live Avatar Preview */}
+                    <div
+                      style={{
+                        marginLeft: 'auto',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '4px 10px',
+                        backgroundColor: 'var(--bg-surface)',
+                        borderRadius: 'var(--radius-full)',
+                        border: '1px solid var(--border-subtle)'
+                      }}
+                    >
+                      <div
                         style={{
                           width: '24px',
                           height: '24px',
                           borderRadius: '50%',
-                          backgroundColor: c,
-                          border: selectedColor === c ? '2px solid var(--text-primary)' : '2px solid transparent',
-                          boxShadow: selectedColor === c ? '0 0 0 2px var(--bg-surface)' : 'none',
-                          cursor: 'pointer',
+                          backgroundColor: selectedColor,
+                          color: '#ffffff',
+                          fontWeight: 700,
+                          fontSize: '11px',
                           display: 'flex',
                           alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: 0,
-                          transition: 'transform 0.1s'
+                          justifyContent: 'center'
                         }}
-                        title={c}
                       >
-                        {selectedColor === c && <Check size={12} color="#ffffff" strokeWidth={3} />}
-                      </button>
-                    ))}
-
-                    {/* Custom Native Color Input */}
-                    <label
-                      style={{
-                        position: 'relative',
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        overflow: 'hidden',
-                        cursor: 'pointer',
-                        display: 'inline-block',
-                        border: '1px dashed var(--border-medium)'
-                      }}
-                      title="Custom color picker"
-                    >
-                      <input
-                        type="color"
-                        value={selectedColor}
-                        onChange={(e) => setSelectedColor(e.target.value)}
-                        style={{
-                          opacity: 0,
-                          width: '100%',
-                          height: '100%',
-                          cursor: 'pointer'
-                        }}
-                      />
-                      <div
-                        style={{
-                          position: 'absolute',
-                          inset: 0,
-                          backgroundColor: selectedColor,
-                          pointerEvents: 'none'
-                        }}
-                      />
-                    </label>
-                  </div>
-
-                  {/* Live Avatar Preview */}
-                  <div
-                    style={{
-                      marginLeft: 'auto',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '4px 10px',
-                      backgroundColor: 'var(--bg-surface)',
-                      borderRadius: 'var(--radius-full)',
-                      border: '1px solid var(--border-subtle)'
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        backgroundColor: selectedColor,
-                        color: '#ffffff',
-                        fontWeight: 700,
-                        fontSize: '11px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}
-                    >
-                      {initialsPreview}
+                        {initialsPreview}
+                      </div>
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                        Preview: {initialsPreview}
+                      </span>
                     </div>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                      Preview: {initialsPreview}
-                    </span>
                   </div>
                 </div>
-              </div>
 
-              {/* Submit Add User Button */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '7px 14px',
-                    fontSize: '12px'
-                  }}
-                >
-                  <UserPlus size={14} />
-                  <span>Add Member</span>
-                </button>
-              </div>
-            </form>
-          </div>
+                {/* Submit Add User Button */}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '7px 14px',
+                      fontSize: '12px'
+                    }}
+                  >
+                    <UserPlus size={14} />
+                    <span>Add Member</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-md)',
+                backgroundColor: 'var(--bg-surface-secondary)',
+                border: '1px solid var(--border-subtle)',
+                fontSize: '12px',
+                color: 'var(--text-secondary)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px'
+              }}
+            >
+              <ShieldAlert size={15} color="var(--jira-blue)" />
+              <span>
+                You are signed in as <strong>{currentUser?.role}</strong>. Only Admins can add, change roles, or remove team members.
+              </span>
+            </div>
+          )}
 
           {/* Section 2: Team Members List */}
           <div>
@@ -430,6 +519,7 @@ export const UserModal = () => {
                   const initials = getInitials(user.name);
                   const taskCount = getUserTaskCount(user.id, user.name);
                   const hasTasks = taskCount > 0;
+                  const isSelf = currentUser?.id === user.id;
 
                   return (
                     <div
@@ -469,7 +559,7 @@ export const UserModal = () => {
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <span style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
-                              {user.name}
+                              {user.name} {isSelf ? '(You)' : ''}
                             </span>
                             <span
                               style={{
@@ -490,8 +580,37 @@ export const UserModal = () => {
                         </div>
                       </div>
 
-                      {/* Right: Task Count Badge & Delete Button */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      {/* Right: Role, Task Count Badge & Delete Button */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        {isAdmin ? (
+                          <select
+                            className="form-select"
+                            value={user.role || 'Developer'}
+                            onChange={(e) => handleRoleChange(user, e.target.value)}
+                            aria-label={`Role for ${user.name}`}
+                            style={{ fontSize: '11px', padding: '3px 8px', width: 'auto' }}
+                          >
+                            {ROLES.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              padding: '3px 8px',
+                              borderRadius: '10px',
+                              backgroundColor: 'var(--jira-blue-subtle)',
+                              color: 'var(--jira-blue)'
+                            }}
+                          >
+                            {user.role || 'Developer'}
+                          </span>
+                        )}
+
                         <span
                           style={{
                             fontSize: '11px',
@@ -508,40 +627,44 @@ export const UserModal = () => {
                           {taskCount} {taskCount === 1 ? 'task' : 'tasks'}
                         </span>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClick(user)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '30px',
-                            height: '30px',
-                            borderRadius: '6px',
-                            border: '1px solid transparent',
-                            backgroundColor: 'transparent',
-                            color: hasTasks ? 'var(--text-disabled)' : 'var(--color-urgent)',
-                            cursor: 'pointer',
-                            transition: 'all 0.15s'
-                          }}
-                          onMouseEnter={(e) => {
-                            if (!hasTasks) {
-                              e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)';
-                              e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.3)';
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(user)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              width: '30px',
+                              height: '30px',
+                              borderRadius: '6px',
+                              border: '1px solid transparent',
+                              backgroundColor: 'transparent',
+                              color: hasTasks || isSelf ? 'var(--text-disabled)' : 'var(--color-urgent)',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s'
+                            }}
+                            onMouseEnter={(e) => {
+                              if (!hasTasks && !isSelf) {
+                                e.currentTarget.style.backgroundColor = 'rgba(239, 68, 68, 0.1)';
+                                e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.3)';
+                              }
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = 'transparent';
+                              e.currentTarget.style.borderColor = 'transparent';
+                            }}
+                            title={
+                              isSelf
+                                ? 'Cannot delete your own account'
+                                : hasTasks
+                                  ? `Cannot delete: ${user.name} has ${taskCount} active task(s)`
+                                  : `Remove ${user.name}`
                             }
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                            e.currentTarget.style.borderColor = 'transparent';
-                          }}
-                          title={
-                            hasTasks
-                              ? `Cannot delete: ${user.name} has ${taskCount} active task(s)`
-                              : `Remove ${user.name}`
-                          }
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

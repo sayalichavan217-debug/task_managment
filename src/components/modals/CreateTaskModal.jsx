@@ -1,17 +1,23 @@
 import React, { useState } from 'react';
 import { useBoard } from '../../context/BoardContext';
+import { useAuth } from '../../context/AuthContext';
 import { COLUMNS, formatDate } from '../../constants/data';
 import { X } from 'lucide-react';
 
 const CreateTaskModalForm = ({ defaultColumn, onClose }) => {
-  const { createTask, users } = useBoard();
+  const { createTask, users, projects, activeProjectId } = useBoard();
+  const { currentUser } = useAuth();
+
+  const defaultProject =
+    activeProjectId && activeProjectId !== 'all' ? activeProjectId : projects[0]?.id || 'PRJ-101';
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [columnId, setColumnId] = useState(defaultColumn || 'todo');
+  const [projectId, setProjectId] = useState(defaultProject);
   const [issueType, setIssueType] = useState('task');
   const [priority, setPriority] = useState('medium');
-  const [assigneeId, setAssigneeId] = useState(users[0]?.id || 'unassigned');
+  const [assigneeId, setAssigneeId] = useState(currentUser?.id || users[0]?.id || 'unassigned');
   const [tagsInput, setTagsInput] = useState('');
   const [storyPoints, setStoryPoints] = useState('3');
   const [dueDate, setDueDate] = useState('');
@@ -38,6 +44,7 @@ const CreateTaskModalForm = ({ defaultColumn, onClose }) => {
         title: title.trim(),
         description: description.trim(),
         columnId,
+        projectId,
         issueType,
         priority,
         assigneeId: assigneeId === 'unassigned' ? '' : assigneeId,
@@ -80,6 +87,24 @@ const CreateTaskModalForm = ({ defaultColumn, onClose }) => {
 
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
         <div className="modal-body">
+          {/* Project */}
+          {projects.length > 0 && (
+            <div className="form-group">
+              <label className="form-label">Project</label>
+              <select
+                className="form-select"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+              >
+                {projects.map((proj) => (
+                  <option key={proj.id} value={proj.id}>
+                    {proj.name} ({proj.key})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Issue Type & Target Column */}
           <div className="form-grid-2">
             <div className="form-group">

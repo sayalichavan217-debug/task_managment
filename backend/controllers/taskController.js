@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Task, { VALID_STATUSES } from '../models/Task.js';
 import User from '../models/User.js';
+import Project from '../models/Project.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { resetDatabaseToMockData } from '../utils/seedData.js';
 
@@ -12,7 +13,7 @@ const LEGACY_USER_MAP = {
 };
 
 /**
- * Find a task by custom Jira key (e.g. KAN-101) or MongoDB ObjectId.
+ * Find a task by custom issue key (e.g. KAN-101) or MongoDB ObjectId.
  */
 const findTaskByIdentifier = async (identifier) => {
   if (mongoose.Types.ObjectId.isValid(identifier) && /^[a-f\d]{24}$/i.test(identifier)) {
@@ -22,19 +23,21 @@ const findTaskByIdentifier = async (identifier) => {
 };
 
 /**
- * Generate next sequential Jira-style issue key (KAN-101, KAN-102, ...).
+ * Generate next sequential Jira-style issue key for a project (e.g. KAN-109).
  */
-const generateNextIssueKey = async () => {
+const generateNextIssueKey = async (prefix = 'KAN') => {
+  const safePrefix = String(prefix || 'KAN').toUpperCase();
   const existingTasks = await Task.find({}, 'id').lean();
+  const pattern = new RegExp(`^${safePrefix}-(\\d+)$`, 'i');
   const numbers = existingTasks
     .map((t) => {
-      const match = String(t.id || '').match(/^KAN-(\d+)$/i);
+      const match = String(t.id || '').match(pattern);
       return match ? parseInt(match[1], 10) : 0;
     })
     .filter((n) => !Number.isNaN(n));
 
   const maxNum = numbers.length > 0 ? Math.max(...numbers) : 100;
-  return `KAN-${maxNum + 1}`;
+  return `${safePrefix}-${maxNum + 1}`;
 };
 
 /**
@@ -72,11 +75,15 @@ const resolveAssigneeInfo = async (assigneeIdInput, assigneeNameInput) => {
   };
 };
 
-// @desc    Get all tasks (with optional filters)
+// @desc    Get all tasks (with optional filters including projectId)
 // @route   GET /api/tasks
 export const getTasks = asyncHandler(async (req, res) => {
-  const { columnId, status, priority, issueType, assigneeId, search } = req.query;
+  const { projectId, columnId, status, priority, issueType, assigneeId, search } = req.query;
   const filter = {};
+
+  if (projectId && projectId !== 'all') {
+    filter.projectId = projectId;
+  }
 
   const statusFilter = columnId || status;
   if (statusFilter && statusFilter !== 'all') {
@@ -141,6 +148,7 @@ export const createTask = asyncHandler(async (req, res) => {
     priority = 'medium',
     assigneeId = '',
     assignee,
+    projectId,
     tags = [],
     storyPoints = 1,
     dueDate = '',
@@ -153,8 +161,22 @@ export const createTask = asyncHandler(async (req, res) => {
     throw new Error('Task title is required');
   }
 
+  let resolvedProject = null;
+  if (projectId && String(projectId).trim() && projectId !== 'all') {
+    resolvedProject = await Project.findOne({ id: String(projectId).trim() }).lean();
+    if (!resolvedProject) {
+      res.status(404);
+      throw new Error(`Project ${projectId} not found`);
+    }
+  } else {
+    resolvedProject = await Project.findOne().sort({ createdAt: 1 }).lean();
+  }
+
+  const finalProjectId = resolvedProject?.id || 'PRJ-101';
+  const keyPrefix = resolvedProject?.key || 'KAN';
+
   const targetStatus = columnId || status || 'todo';
-  const taskKey = id && String(id).trim() ? String(id).trim() : await generateNextIssueKey();
+  const taskKey = id && String(id).trim() ? String(id).trim() : await generateNextIssueKey(keyPrefix);
   const resolvedAssignee = await resolveAssigneeInfo(assigneeId, assignee);
 
   const sanitizedTags = Array.isArray(tags)
@@ -171,6 +193,9 @@ export const createTask = asyncHandler(async (req, res) => {
     priority,
     assigneeId: resolvedAssignee.assigneeId,
     assignee: resolvedAssignee.assignee,
+    projectId: finalProjectId,
+    reporterId: req.user?.id || '',
+    reporter: req.user?.name || '',
     tags: sanitizedTags,
     storyPoints: Number(storyPoints) || 1,
     dueDate: dueDate || '',
@@ -212,6 +237,15 @@ export const updateTask = asyncHandler(async (req, res) => {
     const nextStatus = updates.columnId || updates.status;
     task.columnId = nextStatus;
     task.status = nextStatus;
+  }
+
+  if (updates.projectId !== undefined && String(updates.projectId).trim()) {
+    const targetProject = await Project.findOne({ id: String(updates.projectId).trim() }).lean();
+    if (!targetProject) {
+      res.status(404);
+      throw new Error(`Project ${updates.projectId} not found`);
+    }
+    task.projectId = targetProject.id;
   }
 
   if (updates.issueType !== undefined) task.issueType = updates.issueType;
@@ -269,6 +303,7 @@ export const updateTaskStatus = asyncHandler(async (req, res) => {
   if (newIndex !== null && newIndex !== undefined && Number.isInteger(Number(newIndex))) {
     const columnTasks = await Task.find({
       columnId: targetColumnId,
+      projectId: task.projectId,
       id: { $ne: task.id }
     }).sort({ order: 1, createdAt: -1 });
 
@@ -298,7 +333,7 @@ export const updateTaskStatus = asyncHandler(async (req, res) => {
   });
 });
 
-// @desc    Delete a task
+// @desc    Delete a task (Admin / Project Manager)
 // @route   DELETE /api/tasks/:id
 export const deleteTask = asyncHandler(async (req, res) => {
   const task = await findTaskByIdentifier(req.params.id);
@@ -416,7 +451,7 @@ export const addComment = asyncHandler(async (req, res) => {
     throw new Error(`Task ${req.params.id} not found`);
   }
 
-  const defaultUser = await User.findOne().sort({ createdAt: 1 }).lean();
+  const defaultUser = req.user || (await User.findOne().sort({ createdAt: 1 }).lean());
   const authorName = (author && String(author).trim()) || defaultUser?.name || 'Sarah Connor';
   const parts = authorName.split(/\s+/).filter(Boolean);
   const computedAvatar =
@@ -440,13 +475,13 @@ export const addComment = asyncHandler(async (req, res) => {
   });
 });
 
-// @desc    Reset workspace tasks and users to default sample data
+// @desc    Reset workspace tasks, projects, and users to default sample data (Admin / Project Manager)
 // @route   POST /api/tasks/reset
 export const resetBoard = asyncHandler(async (_req, res) => {
-  const { tasks, users } = await resetDatabaseToMockData();
+  const { tasks, users, projects } = await resetDatabaseToMockData();
   res.status(200).json({
     success: true,
     message: 'Workspace reset to default sample data',
-    data: { tasks, users }
+    data: { tasks, users, projects }
   });
 });

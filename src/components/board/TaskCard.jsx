@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useBoard } from '../../context/BoardContext';
+import { useAuth } from '../../context/AuthContext';
 import { IssueTypeIcon } from '../common/IssueTypeIcon';
 import { PriorityBadge } from '../common/PriorityBadge';
 import { COLUMNS, getInitials, formatDate } from '../../constants/data';
-import { CheckSquare, MoreHorizontal, Trash2, Edit3, ArrowRight, Calendar, UserX } from 'lucide-react';
+import { CheckSquare, MoreHorizontal, Trash2, Edit3, ArrowRight, Calendar } from 'lucide-react';
 
-export const TaskCard = ({ task }) => {
+export const TaskCard = ({ task, index = 0 }) => {
   const {
     setSelectedTask,
     setDeleteConfirmTask,
@@ -14,6 +15,8 @@ export const TaskCard = ({ task }) => {
     moveTask,
     getUserById
   } = useBoard();
+  const { hasRole } = useAuth();
+  const canDeleteTask = hasRole('Admin', 'Project Manager');
 
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -37,6 +40,20 @@ export const TaskCard = ({ task }) => {
     setDraggingTaskId(null);
   };
 
+  const handleCardDragOver = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleCardDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const draggedId = e.dataTransfer.getData('text/plain') || draggingTaskId;
+    if (draggedId && draggedId !== task.id) {
+      moveTask(draggedId, task.columnId, index);
+    }
+  };
+
   const handleCardClick = (e) => {
     if (e.target.closest('.card-actions-menu') || e.target.closest('.card-quick-menu-dropdown')) {
       return;
@@ -50,6 +67,8 @@ export const TaskCard = ({ task }) => {
       draggable
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
+      onDragOver={handleCardDragOver}
+      onDrop={handleCardDrop}
       onClick={handleCardClick}
       title="Click to view details, drag to move"
     >
@@ -145,30 +164,34 @@ export const TaskCard = ({ task }) => {
                 </button>
               ))}
 
-              <div style={{ height: '1px', backgroundColor: 'var(--border-subtle)', margin: '2px 0' }} />
+              {canDeleteTask && (
+                <>
+                  <div style={{ height: '1px', backgroundColor: 'var(--border-subtle)', margin: '2px 0' }} />
 
-              <button
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 10px',
-                  fontSize: '12px',
-                  borderRadius: '4px',
-                  color: 'var(--color-urgent)',
-                  textAlign: 'left',
-                  width: '100%'
-                }}
-                onMouseEnter={(e) => (e.target.style.backgroundColor = 'rgba(239, 68, 68, 0.1)')}
-                onMouseLeave={(e) => (e.target.style.backgroundColor = 'transparent')}
-                onClick={() => {
-                  setMenuOpen(false);
-                  setDeleteConfirmTask(task);
-                }}
-              >
-                <Trash2 size={13} />
-                <span>Delete</span>
-              </button>
+                  <button
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '6px 10px',
+                      fontSize: '12px',
+                      borderRadius: '4px',
+                      color: 'var(--color-urgent)',
+                      textAlign: 'left',
+                      width: '100%'
+                    }}
+                    onMouseEnter={(e) => (e.target.style.backgroundColor = 'rgba(239, 68, 68, 0.1)')}
+                    onMouseLeave={(e) => (e.target.style.backgroundColor = 'transparent')}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setDeleteConfirmTask(task);
+                    }}
+                  >
+                    <Trash2 size={13} />
+                    <span>Delete</span>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

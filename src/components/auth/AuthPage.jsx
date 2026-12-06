@@ -1,0 +1,535 @@
+import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { Lock, Mail, User, KeyRound, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
+
+const ROLES = ['Admin', 'Project Manager', 'Developer', 'Tester'];
+
+const DEMO_ACCOUNTS = [
+  { label: 'Admin', email: 'sarah.c@jira.internal', role: 'Admin', color: '#7C3AED' },
+  { label: 'PM', email: 'alex.m@jira.internal', role: 'Project Manager', color: '#2563EB' },
+  { label: 'Developer', email: 'david.k@jira.internal', role: 'Developer', color: '#059669' },
+  { label: 'Tester', email: 'elena.b@jira.internal', role: 'Tester', color: '#DC2626' }
+];
+
+export const AuthPage = () => {
+  const { login, register, forgotPassword, resetPassword } = useAuth();
+
+  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot' | 'reset'
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState('Developer');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+    setInfoMessage('');
+  };
+
+  const handleLoginSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!email.trim() || !password) {
+      setError('Please enter your email and password.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password);
+    } catch (err) {
+      setError(err.message || 'Invalid credentials');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRegisterSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!name.trim() || !email.trim() || !password) {
+      setError('Name, email, and password are required.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        role
+      });
+    } catch (err) {
+      setError(err.message || 'Registration failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfoMessage('');
+    if (!email.trim()) {
+      setError('Please enter your registered email address.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await forgotPassword(email.trim());
+      if (res.resetToken) {
+        setResetToken(res.resetToken);
+      }
+      setInfoMessage(res.message || 'Reset token generated. Enter your new password below.');
+      setMode('reset');
+    } catch (err) {
+      setError(err.message || 'Could not generate password reset token');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!resetToken.trim() || !newPassword || newPassword.length < 6) {
+      setError('Reset token and a new password (min 6 characters) are required.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await resetPassword(resetToken.trim(), newPassword);
+    } catch (err) {
+      setError(err.message || 'Password reset failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDemoFill = async (demoEmail) => {
+    setError('');
+    setEmail(demoEmail);
+    setPassword('password123');
+    setSubmitting(true);
+    try {
+      await login(demoEmail, 'password123');
+    } catch (err) {
+      setError(err.message || 'Demo login failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        backgroundColor: 'var(--bg-app)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '24px'
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '440px',
+          backgroundColor: 'var(--bg-surface)',
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: 'var(--shadow-lg)',
+          padding: '28px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '18px'
+        }}
+      >
+        {/* Brand Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="jira-brand" style={{ cursor: 'default' }}>
+            <div className="jira-logo-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+                <path d="M11.53 2c0 2.4 1.97 4.35 4.4 4.35h1.78v1.74c0 2.4 1.97 4.35 4.4 4.35V2h-10.58zm-5.76 5.8c0 2.4 1.97 4.35 4.4 4.35h1.78v1.74c0 2.4 1.97 4.35 4.4 4.35V7.8H5.77zm-5.77 5.8c0 2.4 1.97 4.35 4.4 4.35h1.78v1.74c0 2.4 1.97 4.35 4.4 4.35v-10.44H0z"/>
+              </svg>
+            </div>
+            <div className="brand-text-container">
+              <span className="brand-name">Jira Agile</span>
+              <span className="brand-badge">Software</span>
+            </div>
+          </div>
+
+          <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 600 }}>
+            HttpOnly JWT Auth
+          </span>
+        </div>
+
+        {/* Mode Tabs for Login / Register */}
+        {(mode === 'login' || mode === 'register') && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '6px',
+              padding: '4px',
+              backgroundColor: 'var(--bg-surface-secondary)',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--border-subtle)'
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              style={{
+                padding: '7px 12px',
+                borderRadius: '5px',
+                fontSize: '13px',
+                fontWeight: 600,
+                backgroundColor: mode === 'login' ? 'var(--bg-surface)' : 'transparent',
+                color: mode === 'login' ? 'var(--jira-blue)' : 'var(--text-secondary)',
+                boxShadow: mode === 'login' ? 'var(--shadow-xs)' : 'none'
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('register')}
+              style={{
+                padding: '7px 12px',
+                borderRadius: '5px',
+                fontSize: '13px',
+                fontWeight: 600,
+                backgroundColor: mode === 'register' ? 'var(--bg-surface)' : 'transparent',
+                color: mode === 'register' ? 'var(--jira-blue)' : 'var(--text-secondary)',
+                boxShadow: mode === 'register' ? 'var(--shadow-xs)' : 'none'
+              }}
+            >
+              Create Account
+            </button>
+          </div>
+        )}
+
+        {/* Error / Success Messages */}
+        {error && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 12px',
+              borderRadius: '6px',
+              backgroundColor: 'rgba(220, 38, 38, 0.1)',
+              border: '1px solid rgba(220, 38, 38, 0.3)',
+              color: 'var(--color-urgent)',
+              fontSize: '12px',
+              fontWeight: 500
+            }}
+          >
+            <AlertCircle size={15} style={{ flexShrink: 0 }} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {infoMessage && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 12px',
+              borderRadius: '6px',
+              backgroundColor: 'rgba(16, 185, 129, 0.1)',
+              border: '1px solid rgba(16, 185, 129, 0.3)',
+              color: 'var(--color-story)',
+              fontSize: '12px',
+              fontWeight: 500
+            }}
+          >
+            <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
+            <span>{infoMessage}</span>
+          </div>
+        )}
+
+        {/* LOGIN FORM */}
+        {mode === 'login' && (
+          <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="login-email">Email Address</label>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <Mail size={14} style={{ position: 'absolute', left: '10px', color: 'var(--text-tertiary)' }} />
+                <input
+                  id="login-email"
+                  type="email"
+                  className="form-input"
+                  style={{ paddingLeft: '32px' }}
+                  placeholder="name@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label className="form-label" htmlFor="login-password">Password</label>
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot')}
+                  style={{ fontSize: '11px', color: 'var(--jira-blue)', fontWeight: 600 }}
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <Lock size={14} style={{ position: 'absolute', left: '10px', color: 'var(--text-tertiary)' }} />
+                <input
+                  id="login-password"
+                  type="password"
+                  className="form-input"
+                  style={{ paddingLeft: '32px' }}
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={submitting}
+              style={{ width: '100%', padding: '9px 14px', fontWeight: 600 }}
+            >
+              {submitting ? 'Signing in...' : 'Sign In to Workspace'}
+            </button>
+
+            {/* Quick Demo Role Switcher */}
+            <div
+              style={{
+                marginTop: '6px',
+                paddingTop: '14px',
+                borderTop: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px'
+              }}
+            >
+              <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                Quick Sign-In (Demo Accounts — password: <code>password123</code>)
+              </span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                {DEMO_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleDemoFill(acc.email)}
+                    className="btn-secondary"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      fontSize: '11px',
+                      padding: '6px 8px'
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: acc.color
+                      }}
+                    />
+                    <span>{acc.role}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* REGISTER FORM */}
+        {mode === 'register' && (
+          <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="reg-name">Full Name</label>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <User size={14} style={{ position: 'absolute', left: '10px', color: 'var(--text-tertiary)' }} />
+                <input
+                  id="reg-name"
+                  type="text"
+                  className="form-input"
+                  style={{ paddingLeft: '32px' }}
+                  placeholder="e.g. Jordan Lee"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="reg-email">Email Address</label>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <Mail size={14} style={{ position: 'absolute', left: '10px', color: 'var(--text-tertiary)' }} />
+                <input
+                  id="reg-email"
+                  type="email"
+                  className="form-input"
+                  style={{ paddingLeft: '32px' }}
+                  placeholder="jordan@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-grid-2">
+              <div className="form-group">
+                <label className="form-label" htmlFor="reg-password">Password</label>
+                <input
+                  id="reg-password"
+                  type="password"
+                  className="form-input"
+                  placeholder="Min 6 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="reg-role">Role</label>
+                <select
+                  id="reg-role"
+                  className="form-select"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                >
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={submitting}
+              style={{ width: '100%', padding: '9px 14px', fontWeight: 600, marginTop: '4px' }}
+            >
+              {submitting ? 'Creating Account...' : 'Register & Sign In'}
+            </button>
+          </form>
+        )}
+
+        {/* FORGOT PASSWORD FORM */}
+        {mode === 'forgot' && (
+          <form onSubmit={handleForgotSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="btn-secondary"
+                style={{ padding: '4px 8px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <ArrowLeft size={13} /> Back
+              </button>
+              <h2 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>Forgot Password</h2>
+            </div>
+
+            <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)' }}>
+              Enter your registered email address to generate a secure password reset token.
+            </p>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="forgot-email">Registered Email</label>
+              <input
+                id="forgot-email"
+                type="email"
+                className="form-input"
+                placeholder="name@company.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            <button type="submit" className="btn-primary" disabled={submitting}>
+              {submitting ? 'Generating Token...' : 'Request Reset Token'}
+            </button>
+          </form>
+        )}
+
+        {/* RESET PASSWORD FORM */}
+        {mode === 'reset' && (
+          <form onSubmit={handleResetSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="btn-secondary"
+                style={{ padding: '4px 8px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <ArrowLeft size={13} /> Back
+              </button>
+              <h2 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>Reset Password</h2>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="reset-token-input">Reset Token</label>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <KeyRound size={14} style={{ position: 'absolute', left: '10px', color: 'var(--text-tertiary)' }} />
+                <input
+                  id="reset-token-input"
+                  type="text"
+                  className="form-input"
+                  style={{ paddingLeft: '32px', fontFamily: 'var(--font-mono)', fontSize: '12px' }}
+                  placeholder="Paste reset token"
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="reset-new-password">New Password</label>
+              <input
+                id="reset-new-password"
+                type="password"
+                className="form-input"
+                placeholder="Min 6 characters"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                autoFocus
+              />
+            </div>
+
+            <button type="submit" className="btn-primary" disabled={submitting}>
+              {submitting ? 'Resetting Password...' : 'Reset Password & Sign In'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

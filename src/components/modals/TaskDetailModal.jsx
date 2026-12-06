@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useBoard } from '../../context/BoardContext';
+import { useAuth } from '../../context/AuthContext';
 import { IssueTypeIcon } from '../common/IssueTypeIcon';
 import { COLUMNS, getInitials, formatDate } from '../../constants/data';
 import { X, Trash2, CheckSquare, Plus, MessageSquare, Send } from 'lucide-react';
@@ -14,8 +15,11 @@ const TaskDetailModalContent = ({ task, onClose }) => {
     addComment,
     setDeleteConfirmTask,
     users,
+    projects,
     getUserById
   } = useBoard();
+  const { currentUser: authUser, hasRole } = useAuth();
+  const canDeleteTask = hasRole('Admin', 'Project Manager');
 
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description || '');
@@ -97,7 +101,7 @@ const TaskDetailModalContent = ({ task, onClose }) => {
     }
   };
 
-  const currentUser = users[0] || { name: 'Sarah Connor', color: '#7C3AED' };
+  const currentUser = authUser || users[0] || { name: 'Sarah Connor', color: '#7C3AED' };
 
   // Comment handler
   const handleAddComment = (e) => {
@@ -160,14 +164,16 @@ const TaskDetailModalContent = ({ task, onClose }) => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <button
-            className="navbar-icon-btn"
-            onClick={() => setDeleteConfirmTask(task)}
-            title="Delete issue"
-            style={{ color: 'var(--color-urgent)' }}
-          >
-            <Trash2 size={16} />
-          </button>
+          {canDeleteTask && (
+            <button
+              className="navbar-icon-btn"
+              onClick={() => setDeleteConfirmTask(task)}
+              title="Delete issue"
+              style={{ color: 'var(--color-urgent)' }}
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
           <button className="modal-close-btn" onClick={onClose} title="Close (Esc)">
             <X size={18} />
           </button>
@@ -334,7 +340,7 @@ const TaskDetailModalContent = ({ task, onClose }) => {
               <form onSubmit={handleAddComment} style={{ display: 'flex', gap: '8px' }}>
                 <div
                   className="avatar-circle"
-                  style={{ backgroundColor: currentUser.avatarColor, flexShrink: 0 }}
+                  style={{ backgroundColor: currentUser.color || currentUser.avatarColor || '#7C3AED', flexShrink: 0 }}
                   title={`${currentUser.name} (${currentUser.initials || getInitials(currentUser.name)})`}
                 >
                   {currentUser.initials || getInitials(currentUser.name)}
@@ -386,6 +392,24 @@ const TaskDetailModalContent = ({ task, onClose }) => {
 
           {/* Right Attributes Sidebar */}
           <div className="detail-side-col">
+            {/* Project */}
+            {projects.length > 0 && (
+              <div className="form-group">
+                <label className="form-label">Project</label>
+                <select
+                  className="form-select"
+                  value={task.projectId || 'PRJ-101'}
+                  onChange={(e) => updateTask(task.id, { projectId: e.target.value })}
+                >
+                  {projects.map((proj) => (
+                    <option key={proj.id} value={proj.id}>
+                      {proj.name} ({proj.key})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             {/* Status */}
             <div className="form-group">
               <label className="form-label">Status</label>

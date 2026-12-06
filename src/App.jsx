@@ -1,5 +1,7 @@
 import React from 'react';
+import { AuthProvider } from './context/AuthContext';
 import { BoardProvider, useBoard } from './context/BoardContext';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar } from './components/layout/Sidebar';
 import { KanbanBoard } from './components/board/KanbanBoard';
@@ -7,6 +9,7 @@ import { AnalyticsView } from './components/analytics/AnalyticsView';
 import { CreateTaskModal } from './components/modals/CreateTaskModal';
 import { TaskDetailModal } from './components/modals/TaskDetailModal';
 import { DeleteConfirmModal } from './components/modals/DeleteConfirmModal';
+import { ProjectModal } from './components/modals/ProjectModal';
 import { UserModal } from './components/UserModal';
 import { ToastContainer } from './components/common/ToastContainer';
 
@@ -32,6 +35,7 @@ const MainLayout = () => {
       <CreateTaskModal />
       <TaskDetailModal />
       <DeleteConfirmModal />
+      <ProjectModal />
       <UserModal />
       <ToastContainer />
     </div>
@@ -40,9 +44,12 @@ const MainLayout = () => {
 
 export default function App() {
   return (
-    <BoardProvider>
-      <MainLayout />
-    </BoardProvider>
+    <AuthProvider>
+      <ProtectedRoute>
+        <BoardProvider>
+          <MainLayout />
+        </BoardProvider>
+      </ProtectedRoute>
+    </AuthProvider>
   );
 }
-

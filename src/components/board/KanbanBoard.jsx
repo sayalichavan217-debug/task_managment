@@ -5,7 +5,7 @@ import { BoardFilterBar } from './BoardFilterBar';
 import { Kanban, BarChart2, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 
 export const KanbanBoard = () => {
-  const { columns, activeView, setActiveView, isLoading, isMutating, error, retryFetch } = useBoard();
+  const { columns, activeView, setActiveView, activeProject, isLoading, isMutating, error, retryFetch } = useBoard();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -15,7 +15,7 @@ export const KanbanBoard = () => {
           <div className="board-breadcrumbs">
             <span>Projects</span>
             <span className="breadcrumb-separator">/</span>
-            <span>Platform Core</span>
+            <span>{activeProject?.name || 'Platform Core'}</span>
             <span className="breadcrumb-separator">/</span>
             <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Task Board</span>
           </div>

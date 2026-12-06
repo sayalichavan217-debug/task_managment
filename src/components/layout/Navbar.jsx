@@ -1,6 +1,7 @@
 import React from 'react';
 import { useBoard } from '../../context/BoardContext';
-import { Plus, Search, Sun, Moon, Users, Filter, UserCheck } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { Plus, Search, Sun, Moon, Users, LogOut, FolderKanban } from 'lucide-react';
 import { getInitials } from '../../constants/data';
 
 export const Navbar = () => {
@@ -9,6 +10,11 @@ export const Navbar = () => {
     toggleTheme,
     openCreateModal,
     openUserModal,
+    openProjectModal,
+    projects,
+    activeProjectId,
+    setActiveProjectId,
+    activeProject,
     searchQuery,
     setSearchQuery,
     priorityFilter,
@@ -18,8 +24,9 @@ export const Navbar = () => {
     users,
     tasks
   } = useBoard();
+  const { currentUser, logout } = useAuth();
 
-  const currentUser = users[0] || { name: 'Sarah Connor', color: '#7C3AED' };
+  const activeUser = currentUser || users[0] || { name: 'Sarah Connor', color: '#7C3AED', role: 'Admin' };
 
   // Calculate sprint completion
   const totalTasks = tasks.length;
@@ -41,9 +48,48 @@ export const Navbar = () => {
           </div>
         </div>
 
-        <div className="navbar-project-chip" title="Active Project">
-          <div className="project-icon-box">PE</div>
-          <span>Platform Engineering</span>
+        {/* Active Project Selector + Manage Projects Trigger */}
+        <div className="navbar-project-chip" title="Switch or manage active project" style={{ gap: '6px' }}>
+          <div
+            className="project-icon-box"
+            style={{ backgroundColor: activeProject?.color || 'var(--jira-blue)' }}
+            onClick={openProjectModal}
+          >
+            {activeProject?.key || 'PE'}
+          </div>
+          <select
+            value={activeProjectId}
+            onChange={(e) => setActiveProjectId(e.target.value)}
+            aria-label="Active Project"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              outline: 'none'
+            }}
+          >
+            <option value="all">All Projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.key})
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={openProjectModal}
+            title="Manage Projects"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              color: 'var(--jira-blue)',
+              padding: '2px'
+            }}
+          >
+            <FolderKanban size={13} />
+          </button>
         </div>
       </div>
 
@@ -189,22 +235,47 @@ export const Navbar = () => {
           {theme === 'light' ? <Moon size={17} /> : <Sun size={17} />}
         </button>
 
-        {/* Current User Avatar with Team Modal Trigger */}
-        <div
-          className="user-profile-badge"
-          onClick={openUserModal}
-          style={{ cursor: 'pointer' }}
-          title={`Logged in as ${currentUser.name} — Click to manage team`}
-        >
+        {/* Authenticated User Avatar + Role + Logout */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <div
-            className="avatar-circle"
-            style={{ backgroundColor: currentUser.color || '#7C3AED' }}
+            className="user-profile-badge"
+            onClick={openUserModal}
+            style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}
+            title={`Signed in as ${activeUser.name} (${activeUser.role || 'Developer'})`}
           >
-            {getInitials(currentUser.name)}
+            <div
+              className="avatar-circle"
+              style={{ backgroundColor: activeUser.color || '#7C3AED' }}
+            >
+              {getInitials(activeUser.name)}
+            </div>
+            <span
+              style={{
+                fontSize: '10px',
+                fontWeight: 700,
+                padding: '2px 6px',
+                borderRadius: '10px',
+                backgroundColor: 'var(--jira-blue-subtle)',
+                color: 'var(--jira-blue)',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {activeUser.role || 'Developer'}
+            </span>
           </div>
+
+          <button
+            type="button"
+            className="navbar-icon-btn"
+            onClick={logout}
+            title="Sign Out"
+            aria-label="Sign Out"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <LogOut size={16} />
+          </button>
         </div>
       </div>
     </header>
   );
 };
-

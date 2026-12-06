@@ -12,14 +12,21 @@ import {
   addComment,
   resetBoard
 } from '../controllers/taskController.js';
+import { protect, authorize } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-router.post('/reset', resetBoard);
+router.use(protect);
+
+router.post('/reset', authorize('Admin', 'Project Manager'), resetBoard);
 
 router.route('/').get(getTasks).post(createTask);
 
-router.route('/:id').get(getTaskById).put(updateTask).delete(deleteTask);
+router
+  .route('/:id')
+  .get(getTaskById)
+  .put(updateTask)
+  .delete(authorize('Admin', 'Project Manager'), deleteTask);
 
 router.patch('/:id/status', updateTaskStatus);
 

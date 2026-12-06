@@ -36,7 +36,9 @@ export const KanbanColumn = ({ column }) => {
 
     const taskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
     if (taskId) {
-      moveTask(taskId, column.id);
+      const alreadyInColumn = columnTasks.some((t) => t.id === taskId);
+      const targetIndex = alreadyInColumn ? Math.max(0, columnTasks.length - 1) : columnTasks.length;
+      moveTask(taskId, column.id, targetIndex);
     }
   };
 

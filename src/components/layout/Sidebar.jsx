@@ -1,5 +1,6 @@
 import React from 'react';
 import { useBoard } from '../../context/BoardContext';
+import { useAuth } from '../../context/AuthContext';
 import {
   Kanban,
   BarChart3,
@@ -11,7 +12,7 @@ import {
   Bug,
   RotateCcw,
   Layers,
-  Users
+  FolderKanban
 } from 'lucide-react';
 
 export const Sidebar = () => {
@@ -23,18 +24,23 @@ export const Sidebar = () => {
     quickFilter,
     setQuickFilter,
     resetToMockData,
-    openUserModal,
+    openProjectModal,
+    activeProject,
+    projects,
     tasks,
     users
   } = useBoard();
+  const { currentUser, hasRole } = useAuth();
 
-  const currentUser = users[0] || { name: 'Sarah Connor', id: 'USR-101' };
+  const activeUser = currentUser || users[0] || { name: 'Sarah Connor', id: 'USR-101' };
+  const canReset = hasRole('Admin', 'Project Manager');
+
   const totalTasks = tasks.length;
   const myTasksCount = tasks.filter(
     (t) =>
-      t.assigneeId === currentUser?.id ||
-      t.assignee === currentUser?.name ||
-      (currentUser?.id === 'USR-101' && t.assigneeId === 'sarah')
+      t.assigneeId === activeUser?.id ||
+      t.assignee === activeUser?.name ||
+      (activeUser?.id === 'USR-101' && t.assigneeId === 'sarah')
   ).length;
   const bugTasksCount = tasks.filter((t) => t.issueType === 'bug').length;
   const urgentTasksCount = tasks.filter((t) => t.priority === 'urgent' || t.priority === 'high').length;
@@ -43,13 +49,19 @@ export const Sidebar = () => {
     <aside className={`jira-sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
       <div className="sidebar-header">
         <div className="sidebar-project-info">
-          <div className="sidebar-project-avatar" title="Platform Engineering">
+          <div
+            className="sidebar-project-avatar"
+            title={activeProject?.name || 'Platform Engineering'}
+            style={{ backgroundColor: activeProject?.color || undefined }}
+          >
             <Layers size={18} />
           </div>
           {!isSidebarCollapsed && (
             <div className="sidebar-project-text">
-              <span className="sidebar-project-name">Platform Core</span>
-              <span className="sidebar-project-type">Software Project</span>
+              <span className="sidebar-project-name">{activeProject?.name || 'Platform Core'}</span>
+              <span className="sidebar-project-type">
+                {activeProject?.key ? `${activeProject.key} · Software Project` : 'Software Project'}
+              </span>
             </div>
           )}
         </div>
@@ -87,6 +99,19 @@ export const Sidebar = () => {
             >
               <BarChart3 size={17} />
               {!isSidebarCollapsed && <span>Sprint Insights</span>}
+            </li>
+            <li
+              className="sidebar-nav-item"
+              onClick={openProjectModal}
+              title="Projects & Workspaces"
+            >
+              <FolderKanban size={17} />
+              {!isSidebarCollapsed && (
+                <>
+                  <span>Projects</span>
+                  <span className="sidebar-badge">{projects.length}</span>
+                </>
+              )}
             </li>
           </ul>
         </div>
@@ -146,20 +171,22 @@ export const Sidebar = () => {
         </div>
       </div>
 
-      <div className="sidebar-footer">
-        <button
-          className="sidebar-reset-btn"
-          onClick={() => {
-            if (window.confirm('Reset board to default Jira sample data? Any unpersisted edits will be refreshed.')) {
-              resetToMockData();
-            }
-          }}
-          title="Reset board to default sample data"
-        >
-          <RotateCcw size={15} />
-          {!isSidebarCollapsed && <span>Reset Sample Data</span>}
-        </button>
-      </div>
+      {canReset && (
+        <div className="sidebar-footer">
+          <button
+            className="sidebar-reset-btn"
+            onClick={() => {
+              if (window.confirm('Reset board to default Jira sample data? Any unpersisted edits will be refreshed.')) {
+                resetToMockData();
+              }
+            }}
+            title="Reset board to default sample data"
+          >
+            <RotateCcw size={15} />
+            {!isSidebarCollapsed && <span>Reset Sample Data</span>}
+          </button>
+        </div>
+      )}
     </aside>
   );
 };

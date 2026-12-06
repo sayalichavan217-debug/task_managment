@@ -7,6 +7,7 @@ import connectDB from '../config/db.js';
 import { createApp } from '../server.js';
 import Task from '../models/Task.js';
 import User from '../models/User.js';
+import Project from '../models/Project.js';
 import { seedInitialDataIfEmpty } from '../utils/seedData.js';
 
 dotenv.config();
@@ -20,10 +21,27 @@ const TEST_URI =
 let httpServer;
 let baseUrl;
 
+const extractTokenCookie = (res) => {
+  const raw = res.headers.get('set-cookie') || '';
+  const match = raw.match(/token=([^;]+)/);
+  assert.ok(raw.toLowerCase().includes('httponly'), 'JWT cookie must be HttpOnly');
+  return match ? `token=${match[1]}` : '';
+};
+
+const apiFetch = (path, { method = 'GET', cookie = '', body } = {}) => {
+  const headers = {};
+  if (cookie) headers.Cookie = cookie;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  return fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+  });
+};
+
 test.before(async () => {
   await connectDB(TEST_URI);
-  await Task.deleteMany({});
-  await User.deleteMany({});
+  await Promise.all([Task.deleteMany({}), User.deleteMany({}), Project.deleteMany({})]);
   await seedInitialDataIfEmpty();
 
   const app = createApp();
@@ -51,159 +69,291 @@ test('GET /api/health reports connected MongoDB', async () => {
   assert.equal(body.database, 'connected');
 });
 
-test('GET /api/tasks and GET /api/users return seeded initial data', async () => {
-  const [tasksRes, usersRes] = await Promise.all([
-    fetch(`${baseUrl}/tasks`),
-    fetch(`${baseUrl}/users`)
-  ]);
-  assert.equal(tasksRes.status, 200);
-  assert.equal(usersRes.status, 200);
+test('Auth: register, login with HttpOnly cookie, getMe, preferences, forgot/reset password, logout', async () => {
+  // Unauthenticated access is blocked
+  const unauthRes = await apiFetch('/auth/me');
+  assert.equal(unauthRes.status, 401);
 
-  const tasksBody = await tasksRes.json();
-  const usersBody = await usersRes.json();
-  assert.equal(tasksBody.data.length, 4);
-  assert.equal(usersBody.data.length, 4);
+  // Register a new Tester account
+  const regRes = await apiFetch('/auth/register', {
+    method: 'POST',
+    body: {
+      name: 'Taylor QA',
+      email: 'taylor.qa@jira.internal',
+      password: 'secret123',
+      role: 'Tester'
+    }
+  });
+  assert.equal(regRes.status, 201);
+  const regCookie = extractTokenCookie(regRes);
+  assert.ok(regCookie);
+  const regBody = await regRes.json();
+  assert.equal(regBody.data.role, 'Tester');
+  assert.equal(regBody.data.password, undefined);
+
+  // Verify /auth/me with HttpOnly cookie
+  const meRes = await apiFetch('/auth/me', { cookie: regCookie });
+  assert.equal(meRes.status, 200);
+  const meBody = await meRes.json();
+  assert.equal(meBody.data.email, 'taylor.qa@jira.internal');
+
+  // Update user preferences in MongoDB
+  const prefRes = await apiFetch('/auth/preferences', {
+    method: 'PATCH',
+    cookie: regCookie,
+    body: { theme: 'dark', sidebarCollapsed: true }
+  });
+  assert.equal(prefRes.status, 200);
+  const prefBody = await prefRes.json();
+  assert.equal(prefBody.data.preferences.theme, 'dark');
+  assert.equal(prefBody.data.preferences.sidebarCollapsed, true);
+
+  // Forgot Password -> Reset Password flow
+  const forgotRes = await apiFetch('/auth/forgot-password', {
+    method: 'POST',
+    body: { email: 'taylor.qa@jira.internal' }
+  });
+  assert.equal(forgotRes.status, 200);
+  const forgotBody = await forgotRes.json();
+  assert.ok(forgotBody.resetToken);
+
+  const resetRes = await apiFetch(`/auth/reset-password/${forgotBody.resetToken}`, {
+    method: 'POST',
+    body: { password: 'newpassword456' }
+  });
+  assert.equal(resetRes.status, 200);
+  const resetCookie = extractTokenCookie(resetRes);
+  assert.ok(resetCookie);
+
+  // Old password rejected, new password works
+  const badLogin = await apiFetch('/auth/login', {
+    method: 'POST',
+    body: { email: 'taylor.qa@jira.internal', password: 'secret123' }
+  });
+  assert.equal(badLogin.status, 401);
+
+  const goodLogin = await apiFetch('/auth/login', {
+    method: 'POST',
+    body: { email: 'taylor.qa@jira.internal', password: 'newpassword456' }
+  });
+  assert.equal(goodLogin.status, 200);
+
+  // Logout clears HttpOnly cookie
+  const logoutRes = await apiFetch('/auth/logout', { method: 'POST', cookie: resetCookie });
+  assert.equal(logoutRes.status, 200);
+  const clearedHeader = logoutRes.headers.get('set-cookie') || '';
+  assert.match(clearedHeader, /token=;/);
 });
 
-test('POST /api/tasks creates a new task in MongoDB with generated KAN-key', async () => {
-  const res = await fetch(`${baseUrl}/tasks`, {
+test('RBAC: Admin, Project Manager, Developer, and Tester permissions are enforced', async () => {
+  const [adminLogin, pmLogin, devLogin, testerLogin] = await Promise.all([
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'sarah.c@jira.internal', password: 'password123' } }),
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'alex.m@jira.internal', password: 'password123' } }),
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'david.k@jira.internal', password: 'password123' } }),
+    apiFetch('/auth/login', { method: 'POST', body: { email: 'elena.b@jira.internal', password: 'password123' } })
+  ]);
+
+  const adminCookie = extractTokenCookie(adminLogin);
+  const pmCookie = extractTokenCookie(pmLogin);
+  const devCookie = extractTokenCookie(devLogin);
+  const testerCookie = extractTokenCookie(testerLogin);
+
+  // Developer & Tester cannot manage users or projects
+  const devCreateUser = await apiFetch('/users', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+    cookie: devCookie,
+    body: { name: 'Blocked', email: 'blocked@jira.internal' }
+  });
+  assert.equal(devCreateUser.status, 403);
+
+  const testerCreateProject = await apiFetch('/projects', {
+    method: 'POST',
+    cookie: testerCookie,
+    body: { name: 'Blocked Project', key: 'BLK' }
+  });
+  assert.equal(testerCreateProject.status, 403);
+
+  // Project Manager cannot manage users (Admin-only)
+  const pmCreateUser = await apiFetch('/users', {
+    method: 'POST',
+    cookie: pmCookie,
+    body: { name: 'PM Blocked', email: 'pmblocked@jira.internal' }
+  });
+  assert.equal(pmCreateUser.status, 403);
+
+  // Project Manager CAN create a Project
+  const pmCreateProj = await apiFetch('/projects', {
+    method: 'POST',
+    cookie: pmCookie,
+    body: { name: 'Backend Services', key: 'API', description: 'Microservices repo' }
+  });
+  assert.equal(pmCreateProj.status, 201);
+  const projBody = await pmCreateProj.json();
+  const projectId = projBody.data.id;
+  assert.equal(projBody.data.key, 'API');
+
+  // Developer CAN create and move a task in that project
+  const devCreateTask = await apiFetch('/tasks', {
+    method: 'POST',
+    cookie: devCookie,
+    body: {
+      title: 'Implement rate limiter',
+      projectId,
+      columnId: 'todo',
+      priority: 'high',
+      assigneeId: 'USR-103'
+    }
+  });
+  assert.equal(devCreateTask.status, 201);
+  const taskBody = await devCreateTask.json();
+  const taskId = taskBody.data.id;
+  assert.match(taskId, /^API-\d+$/);
+
+  // Tester CAN move task to in_review and comment
+  const testerMove = await apiFetch(`/tasks/${taskId}/status`, {
+    method: 'PATCH',
+    cookie: testerCookie,
+    body: { columnId: 'in_review', newIndex: 0 }
+  });
+  assert.equal(testerMove.status, 200);
+
+  // Developer/Tester CANNOT delete tasks (403)
+  const devDeleteTask = await apiFetch(`/tasks/${taskId}`, { method: 'DELETE', cookie: devCookie });
+  assert.equal(devDeleteTask.status, 403);
+
+  // Cannot delete project while tasks remain (400)
+  const pmDeleteProjBlocked = await apiFetch(`/projects/${projectId}`, {
+    method: 'DELETE',
+    cookie: pmCookie
+  });
+  assert.equal(pmDeleteProjBlocked.status, 400);
+
+  // Admin CAN delete task and then delete project
+  const adminDeleteTask = await apiFetch(`/tasks/${taskId}`, { method: 'DELETE', cookie: adminCookie });
+  assert.equal(adminDeleteTask.status, 200);
+
+  const adminDeleteProj = await apiFetch(`/projects/${projectId}`, { method: 'DELETE', cookie: adminCookie });
+  assert.equal(adminDeleteProj.status, 200);
+});
+
+test('Tasks CRUD, Kanban status/order, Subtasks, Comments, Users CRUD, and Dashboard Stats', async () => {
+  const loginRes = await apiFetch('/auth/login', {
+    method: 'POST',
+    body: { email: 'sarah.c@jira.internal', password: 'password123' }
+  });
+  const adminCookie = extractTokenCookie(loginRes);
+
+  const [tasksRes, usersRes, projectsRes] = await Promise.all([
+    apiFetch('/tasks', { cookie: adminCookie }),
+    apiFetch('/users', { cookie: adminCookie }),
+    apiFetch('/projects', { cookie: adminCookie })
+  ]);
+
+  assert.equal(tasksRes.status, 200);
+  assert.equal(usersRes.status, 200);
+  assert.equal(projectsRes.status, 200);
+
+  const tasksBody = await tasksRes.json();
+  const projectsBody = await projectsRes.json();
+  assert.equal(tasksBody.data.length, 4);
+  assert.equal(projectsBody.data.length, 2);
+
+  // Create Task in PRJ-101
+  const createTaskRes = await apiFetch('/tasks', {
+    method: 'POST',
+    cookie: adminCookie,
+    body: {
       title: 'Integrate Express REST API with MongoDB',
-      description: 'Persist all Kanban tasks via Mongoose',
+      projectId: 'PRJ-101',
       columnId: 'todo',
       issueType: 'task',
       priority: 'urgent',
       assigneeId: 'USR-101',
       tags: ['Backend', 'MongoDB'],
-      storyPoints: 5,
-      dueDate: '2026-12-20'
-    })
+      storyPoints: 5
+    }
   });
+  assert.equal(createTaskRes.status, 201);
+  const createdTask = (await createTaskRes.json()).data;
+  assert.equal(createdTask.id, 'KAN-109');
 
-  assert.equal(res.status, 201);
-  const body = await res.json();
-  assert.equal(body.success, true);
-  assert.equal(body.data.id, 'KAN-109');
-  assert.equal(body.data.title, 'Integrate Express REST API with MongoDB');
-  assert.equal(body.data.assignee, 'Sarah Connor');
-  assert.equal(body.data.columnId, 'todo');
-  assert.equal(body.data.status, 'todo');
-  assert.ok(body.data.createdAt);
-});
-
-test('POST /api/tasks rejects missing title with 400 validation error', async () => {
-  const res = await fetch(`${baseUrl}/tasks`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ description: 'Missing title' })
-  });
-  assert.equal(res.status, 400);
-  const body = await res.json();
-  assert.equal(body.success, false);
-});
-
-test('PUT /api/tasks/:id updates task details and persists in MongoDB', async () => {
-  const updateRes = await fetch(`${baseUrl}/tasks/KAN-109`, {
+  // Update Task
+  const updateTaskRes = await apiFetch('/tasks/KAN-109', {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      title: 'Updated Express + MongoDB Integration',
-      priority: 'high',
-      assigneeId: 'USR-102'
-    })
+    cookie: adminCookie,
+    body: { title: 'Updated Express + MongoDB Integration', assigneeId: 'USR-102' }
   });
+  assert.equal(updateTaskRes.status, 200);
+  assert.equal((await updateTaskRes.json()).data.assignee, 'Alex Morgan');
 
-  assert.equal(updateRes.status, 200);
-  const updateBody = await updateRes.json();
-  assert.equal(updateBody.data.title, 'Updated Express + MongoDB Integration');
-  assert.equal(updateBody.data.priority, 'high');
-  assert.equal(updateBody.data.assigneeId, 'USR-102');
-  assert.equal(updateBody.data.assignee, 'Alex Morgan');
-
-  const getRes = await fetch(`${baseUrl}/tasks/KAN-109`);
-  const getBody = await getRes.json();
-  assert.equal(getBody.data.title, 'Updated Express + MongoDB Integration');
-});
-
-test('PATCH /api/tasks/:id/status updates task column/status for Drag and Drop persistence', async () => {
-  const patchRes = await fetch(`${baseUrl}/tasks/KAN-109/status`, {
+  // Move Task on Kanban Board
+  const moveRes = await apiFetch('/tasks/KAN-109/status', {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ columnId: 'in_progress', newIndex: 0 })
+    cookie: adminCookie,
+    body: { columnId: 'in_progress', newIndex: 0 }
   });
+  assert.equal(moveRes.status, 200);
+  assert.equal((await moveRes.json()).data.columnId, 'in_progress');
 
-  assert.equal(patchRes.status, 200);
-  const patchBody = await patchRes.json();
-  assert.equal(patchBody.data.columnId, 'in_progress');
-  assert.equal(patchBody.data.status, 'in_progress');
-
-  const getRes = await fetch(`${baseUrl}/tasks/KAN-109`);
-  const getBody = await getRes.json();
-  assert.equal(getBody.data.columnId, 'in_progress');
-  assert.equal(getBody.data.status, 'in_progress');
-});
-
-test('Subtasks and Comments endpoints persist nested updates in MongoDB', async () => {
-  const addSubRes = await fetch(`${baseUrl}/tasks/KAN-109/subtasks`, {
+  // Subtasks and Comments
+  const subRes = await apiFetch('/tasks/KAN-109/subtasks', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'Verify PATCH status endpoint' })
+    cookie: adminCookie,
+    body: { title: 'Verify PATCH status endpoint' }
   });
-  assert.equal(addSubRes.status, 201);
-  const addSubBody = await addSubRes.json();
-  assert.equal(addSubBody.data.subtasks.length, 1);
-  const subId = addSubBody.data.subtasks[0].id;
+  assert.equal(subRes.status, 201);
+  const subId = (await subRes.json()).data.subtasks[0].id;
 
-  const toggleSubRes = await fetch(`${baseUrl}/tasks/KAN-109/subtasks/${subId}`, {
-    method: 'PATCH'
+  const toggleSub = await apiFetch(`/tasks/KAN-109/subtasks/${subId}`, {
+    method: 'PATCH',
+    cookie: adminCookie
   });
-  assert.equal(toggleSubRes.status, 200);
-  const toggleSubBody = await toggleSubRes.json();
-  assert.equal(toggleSubBody.data.subtasks[0].completed, true);
+  assert.equal(toggleSub.status, 200);
+  assert.equal((await toggleSub.json()).data.subtasks[0].completed, true);
 
-  const commentRes = await fetch(`${baseUrl}/tasks/KAN-109/comments`, {
+  const commentRes = await apiFetch('/tasks/KAN-109/comments', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'Verified via integration test', author: 'Sarah Connor' })
+    cookie: adminCookie,
+    body: { text: 'Verified via integration test' }
   });
   assert.equal(commentRes.status, 201);
-  const commentBody = await commentRes.json();
-  assert.equal(commentBody.data.comments.length, 1);
-  assert.equal(commentBody.data.comments[0].avatar, 'SC');
+  assert.equal((await commentRes.json()).data.comments[0].author, 'Sarah Connor');
 
-  const delSubRes = await fetch(`${baseUrl}/tasks/KAN-109/subtasks/${subId}`, {
-    method: 'DELETE'
-  });
-  assert.equal(delSubRes.status, 200);
-  const delSubBody = await delSubRes.json();
-  assert.equal(delSubBody.data.subtasks.length, 0);
-});
+  // Dashboard Stats API
+  const dashRes = await apiFetch('/dashboard/stats?projectId=PRJ-101', { cookie: adminCookie });
+  assert.equal(dashRes.status, 200);
+  const dashBody = await dashRes.json();
+  assert.equal(dashBody.data.summary.totalTasks, 5);
+  assert.equal(dashBody.data.byStatus.in_progress, 2);
+  assert.ok(Array.isArray(dashBody.data.teamWorkload));
+  assert.ok(Array.isArray(dashBody.data.projectBreakdown));
 
-test('DELETE /api/tasks/:id removes task from MongoDB', async () => {
-  const delRes = await fetch(`${baseUrl}/tasks/KAN-109`, {
-    method: 'DELETE'
-  });
-  assert.equal(delRes.status, 200);
+  // Delete Task
+  const delTaskRes = await apiFetch('/tasks/KAN-109', { method: 'DELETE', cookie: adminCookie });
+  assert.equal(delTaskRes.status, 200);
 
-  const getRes = await fetch(`${baseUrl}/tasks/KAN-109`);
-  assert.equal(getRes.status, 404);
-});
-
-test('Users CRUD enforces task-assignment check before deletion', async () => {
-  const createRes = await fetch(`${baseUrl}/users`, {
+  // User CRUD (Create, Update Role, Delete)
+  const createUserRes = await apiFetch('/users', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Jordan Lee', email: 'jordan@jira.internal', color: '#0891B2' })
+    cookie: adminCookie,
+    body: { name: 'Jordan Lee', email: 'jordan@jira.internal', role: 'Developer', color: '#0891B2' }
   });
-  assert.equal(createRes.status, 201);
-  const createBody = await createRes.json();
-  const userId = createBody.data.id;
+  assert.equal(createUserRes.status, 201);
+  const userId = (await createUserRes.json()).data.id;
 
-  const delAssignedRes = await fetch(`${baseUrl}/users/USR-101`, { method: 'DELETE' });
-  assert.equal(delAssignedRes.status, 400);
+  const updateUserRes = await apiFetch(`/users/${userId}`, {
+    method: 'PUT',
+    cookie: adminCookie,
+    body: { role: 'Project Manager' }
+  });
+  assert.equal(updateUserRes.status, 200);
+  assert.equal((await updateUserRes.json()).data.role, 'Project Manager');
 
-  const delNewRes = await fetch(`${baseUrl}/users/${userId}`, { method: 'DELETE' });
-  assert.equal(delNewRes.status, 200);
+  // Cannot delete assigned user USR-101
+  const delAssigned = await apiFetch('/users/USR-101', { method: 'DELETE', cookie: adminCookie });
+  assert.equal(delAssigned.status, 400);
+
+  // Delete unassigned user
+  const delNewUser = await apiFetch(`/users/${userId}`, { method: 'DELETE', cookie: adminCookie });
+  assert.equal(delNewUser.status, 200);
 });

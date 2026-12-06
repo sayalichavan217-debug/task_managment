@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useBoard } from '../context/BoardContext';
 import { COLUMNS, formatDate, getInitials } from '../constants/data';
-import { X, CheckSquare, Sparkles } from 'lucide-react';
+import { X } from 'lucide-react';
 
 export const TaskModal = ({ isOpen, onClose, defaultColumn = 'todo' }) => {
   const {

@@ -124,6 +124,20 @@ const taskSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    projectId: {
+      type: String,
+      default: 'PRJ-101',
+      trim: true,
+      index: true
+    },
+    reporterId: {
+      type: String,
+      default: ''
+    },
+    reporter: {
+      type: String,
+      default: ''
+    },
     order: {
       type: Number,
       default: 0

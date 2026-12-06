@@ -1,38 +1,30 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import confetti from 'canvas-confetti';
 import { COLUMNS, USER_COLOR_PALETTE } from '../constants/data';
-import { taskApi, userApi } from '../api/taskApi';
-
-const STORAGE_KEY_THEME = 'jira_kanban_theme_v2';
-const STORAGE_KEY_SIDEBAR = 'jira_kanban_sidebar_v2';
+import { taskApi, userApi, projectApi, dashboardApi } from '../api/taskApi';
+import { useAuth } from './AuthContext';
 
 const BoardContext = createContext(null);
 
 export const BoardProvider = ({ children }) => {
-  // UI Preferences (Theme & Sidebar)
-  const [theme, setTheme] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_THEME);
-      return saved || 'light';
-    } catch {
-      return 'light';
-    }
-  });
+  const { currentUser, isAuthenticated, updatePreferences } = useAuth();
 
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY_SIDEBAR) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  // UI Preferences (synced with MongoDB user preferences)
+  const [themeOverride, setThemeOverride] = useState(null);
+  const [sidebarOverride, setSidebarOverride] = useState(null);
+  const theme = themeOverride ?? currentUser?.preferences?.theme ?? 'light';
+  const isSidebarCollapsed =
+    sidebarOverride ?? Boolean(currentUser?.preferences?.sidebarCollapsed);
 
   // Columns configuration
   const [columns] = useState(COLUMNS);
 
-  // Server-backed Users & Tasks state (MongoDB via REST API)
+  // Server-backed Projects, Users, Tasks & Dashboard Stats (MongoDB via REST API)
+  const [projects, setProjects] = useState([]);
+  const [activeProjectId, setActiveProjectId] = useState('PRJ-101');
   const [users, setUsers] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [dashboardStats, setDashboardStats] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isMutating, setIsMutating] = useState(false);
   const [error, setError] = useState(null);
@@ -53,6 +45,7 @@ export const BoardProvider = ({ children }) => {
   const [createModalDefaultColumn, setCreateModalDefaultColumn] = useState('todo');
   const [deleteConfirmTask, setDeleteConfirmTask] = useState(null);
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+  const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
 
   // Dragging state
   const [draggingTaskId, setDraggingTaskId] = useState(null);
@@ -74,36 +67,51 @@ export const BoardProvider = ({ children }) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Sync theme to root element
+  // Apply theme attribute to root HTML element
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem(STORAGE_KEY_THEME, theme);
-    } catch (err) {
-      console.warn(err);
-    }
   }, [theme]);
 
-  // Sync sidebar to storage
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_SIDEBAR, String(isSidebarCollapsed));
-    } catch (err) {
-      console.warn(err);
-    }
-  }, [isSidebarCollapsed]);
+  // Refresh Dashboard aggregation from MongoDB
+  const fetchDashboardStats = useCallback(
+    async (projectScope = activeProjectId) => {
+      if (!isAuthenticated) return null;
+      try {
+        const stats = await dashboardApi.getStats(projectScope);
+        setDashboardStats(stats);
+        return stats;
+      } catch {
+        return null;
+      }
+    },
+    [isAuthenticated, activeProjectId]
+  );
 
-  // Load initial tasks and users from MongoDB via Express API
+  // Load initial tasks, users, projects, and dashboard stats from MongoDB
   const fetchWorkspaceData = useCallback(async () => {
+    if (!isAuthenticated) return;
     setIsLoading(true);
     setError(null);
     try {
-      const [fetchedTasks, fetchedUsers] = await Promise.all([
+      const [fetchedTasks, fetchedUsers, fetchedProjects, fetchedStats] = await Promise.all([
         taskApi.getAllTasks(),
-        userApi.getAllUsers()
+        userApi.getAllUsers(),
+        projectApi.getAllProjects(),
+        dashboardApi.getStats(activeProjectId)
       ]);
+      const safeProjects = Array.isArray(fetchedProjects) ? fetchedProjects : [];
       setTasks(Array.isArray(fetchedTasks) ? fetchedTasks : []);
       setUsers(Array.isArray(fetchedUsers) ? fetchedUsers : []);
+      setProjects(safeProjects);
+      setDashboardStats(fetchedStats || null);
+
+      if (
+        activeProjectId !== 'all' &&
+        safeProjects.length > 0 &&
+        !safeProjects.some((p) => p.id === activeProjectId)
+      ) {
+        setActiveProjectId(safeProjects[0].id);
+      }
     } catch (err) {
       const message = err.message || 'Failed to load workspace data from server.';
       setError(message);
@@ -111,34 +119,59 @@ export const BoardProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  }, [addToast]);
+  }, [isAuthenticated, activeProjectId, addToast]);
 
   useEffect(() => {
-    let isMounted = true;
+    let mounted = true;
+    if (!isAuthenticated) {
+      return () => {
+        mounted = false;
+      };
+    }
+
     (async () => {
       try {
-        const [fetchedTasks, fetchedUsers] = await Promise.all([
+        const [fetchedTasks, fetchedUsers, fetchedProjects, fetchedStats] = await Promise.all([
           taskApi.getAllTasks(),
-          userApi.getAllUsers()
+          userApi.getAllUsers(),
+          projectApi.getAllProjects(),
+          dashboardApi.getStats(activeProjectId)
         ]);
-        if (!isMounted) return;
+        if (!mounted) return;
+        const safeProjects = Array.isArray(fetchedProjects) ? fetchedProjects : [];
         setTasks(Array.isArray(fetchedTasks) ? fetchedTasks : []);
         setUsers(Array.isArray(fetchedUsers) ? fetchedUsers : []);
+        setProjects(safeProjects);
+        setDashboardStats(fetchedStats || null);
         setError(null);
       } catch (err) {
-        if (!isMounted) return;
+        if (!mounted) return;
         const message = err.message || 'Failed to load workspace data from server.';
         setError(message);
         addToast('Connection Error', message, 'error');
       } finally {
-        if (isMounted) setIsLoading(false);
+        if (mounted) setIsLoading(false);
       }
     })();
 
     return () => {
-      isMounted = false;
+      mounted = false;
     };
-  }, [addToast]);
+  }, [isAuthenticated, activeProjectId, addToast]);
+
+  // Active Project object
+  const activeProject = useMemo(() => {
+    if (activeProjectId === 'all') {
+      return { id: 'all', key: 'ALL', name: 'All Projects', status: 'active', color: '#0052cc' };
+    }
+    return projects.find((p) => p.id === activeProjectId) || projects[0] || null;
+  }, [projects, activeProjectId]);
+
+  // Tasks scoped to the currently active project
+  const projectTasks = useMemo(() => {
+    if (activeProjectId === 'all') return tasks;
+    return tasks.filter((t) => (t.projectId || 'PRJ-101') === activeProjectId);
+  }, [tasks, activeProjectId]);
 
   // User helper to find a user by ID or name
   const getUserById = useCallback(
@@ -159,6 +192,70 @@ export const BoardProvider = ({ children }) => {
     [users]
   );
 
+  // Project Management (persisted in MongoDB)
+  const createProject = useCallback(
+    async (projectData) => {
+      setIsMutating(true);
+      try {
+        const created = await projectApi.createProject(projectData);
+        setProjects((prev) => [...prev, created]);
+        addToast('Project Created', `${created.name} (${created.key}) was created.`, 'success');
+        fetchDashboardStats();
+        return created;
+      } catch (err) {
+        addToast('Project Create Failed', err.message, 'error');
+        return null;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [addToast, fetchDashboardStats]
+  );
+
+  const updateProject = useCallback(
+    async (projectId, updates) => {
+      setIsMutating(true);
+      try {
+        const updated = await projectApi.updateProject(projectId, updates);
+        setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
+        addToast('Project Updated', `Saved changes for ${updated.name}.`, 'info');
+        fetchDashboardStats();
+        return updated;
+      } catch (err) {
+        addToast('Project Update Failed', err.message, 'error');
+        return null;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [addToast, fetchDashboardStats]
+  );
+
+  const deleteProject = useCallback(
+    async (projectId) => {
+      setIsMutating(true);
+      try {
+        await projectApi.deleteProject(projectId);
+        setProjects((prev) => {
+          const remaining = prev.filter((p) => p.id !== projectId);
+          if (activeProjectId === projectId) {
+            setActiveProjectId(remaining[0]?.id || 'all');
+          }
+          return remaining;
+        });
+        addToast('Project Deleted', `Removed project ${projectId}.`, 'info');
+        fetchDashboardStats();
+        return { success: true };
+      } catch (err) {
+        addToast('Cannot Delete Project', err.message, 'error');
+        return { success: false, reason: err.message };
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [activeProjectId, addToast, fetchDashboardStats]
+  );
+
   // User Management (persisted in MongoDB)
   const addUser = useCallback(
     async (userData) => {
@@ -175,11 +272,14 @@ export const BoardProvider = ({ children }) => {
         const newUser = await userApi.createUser({
           name: userData.name.trim(),
           email: userData.email.trim().toLowerCase(),
+          role: userData.role || 'Developer',
+          ...(userData.password ? { password: userData.password } : {}),
           color: userData.color || defaultColor
         });
 
         setUsers((prev) => [...prev, newUser]);
-        addToast('Member Added', `${newUser.name} was added to the team.`, 'success');
+        addToast('Member Added', `${newUser.name} (${newUser.role}) was added to the team.`, 'success');
+        fetchDashboardStats();
         return newUser;
       } catch (err) {
         addToast('Failed to Add Member', err.message, 'error');
@@ -188,7 +288,31 @@ export const BoardProvider = ({ children }) => {
         setIsMutating(false);
       }
     },
-    [users.length, addToast]
+    [users.length, addToast, fetchDashboardStats]
+  );
+
+  const updateUser = useCallback(
+    async (userId, updates) => {
+      setIsMutating(true);
+      try {
+        const updatedUser = await userApi.updateUser(userId, updates);
+        setUsers((prev) => prev.map((u) => (u.id === userId ? updatedUser : u)));
+        if (updates.name) {
+          setTasks((prev) =>
+            prev.map((t) => (t.assigneeId === userId ? { ...t, assignee: updatedUser.name } : t))
+          );
+        }
+        addToast('Member Updated', `Updated profile for ${updatedUser.name}.`, 'info');
+        fetchDashboardStats();
+        return updatedUser;
+      } catch (err) {
+        addToast('Failed to Update Member', err.message, 'error');
+        return null;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [addToast, fetchDashboardStats]
   );
 
   const deleteUser = useCallback(
@@ -206,6 +330,7 @@ export const BoardProvider = ({ children }) => {
         }
 
         addToast('Member Removed', `${target.name} was deleted from team.`, 'info');
+        fetchDashboardStats();
         return { success: true };
       } catch (err) {
         addToast('Cannot Delete Member', err.message, 'error');
@@ -214,7 +339,7 @@ export const BoardProvider = ({ children }) => {
         setIsMutating(false);
       }
     },
-    [users, assigneeFilter, addToast]
+    [users, assigneeFilter, addToast, fetchDashboardStats]
   );
 
   // Derived selected task object
@@ -234,17 +359,31 @@ export const BoardProvider = ({ children }) => {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
-  }, []);
+    const next = theme === 'light' ? 'dark' : 'light';
+    setThemeOverride(next);
+    if (isAuthenticated) {
+      updatePreferences({ theme: next }).catch(() => {});
+    }
+  }, [theme, isAuthenticated, updatePreferences]);
 
   const toggleSidebar = useCallback(() => {
-    setIsSidebarCollapsed((prev) => !prev);
-  }, []);
+    const next = !isSidebarCollapsed;
+    setSidebarOverride(next);
+    if (isAuthenticated) {
+      updatePreferences({ sidebarCollapsed: next }).catch(() => {});
+    }
+  }, [isSidebarCollapsed, isAuthenticated, updatePreferences]);
 
   // CRUD Operations (MongoDB via Express API)
   const createTask = useCallback(
     async (taskData) => {
       const assignedUser = getUserById(taskData.assigneeId || taskData.assignee);
+      const targetProjectId =
+        taskData.projectId && taskData.projectId !== 'all'
+          ? taskData.projectId
+          : activeProjectId !== 'all'
+            ? activeProjectId
+            : projects[0]?.id || 'PRJ-101';
 
       const payload = {
         title: taskData.title.trim(),
@@ -253,8 +392,10 @@ export const BoardProvider = ({ children }) => {
         status: taskData.columnId || 'todo',
         issueType: taskData.issueType || 'task',
         priority: taskData.priority || 'medium',
-        assigneeId: taskData.assigneeId === 'unassigned' ? '' : (taskData.assigneeId || assignedUser?.id || ''),
-        assignee: assignedUser ? assignedUser.name : (taskData.assignee || 'Unassigned'),
+        assigneeId:
+          taskData.assigneeId === 'unassigned' ? '' : taskData.assigneeId || assignedUser?.id || '',
+        assignee: assignedUser ? assignedUser.name : taskData.assignee || 'Unassigned',
+        projectId: targetProjectId,
         tags: Array.isArray(taskData.tags) ? taskData.tags : [],
         storyPoints: taskData.storyPoints ? Number(taskData.storyPoints) : 1,
         dueDate: taskData.dueDate || '',
@@ -271,6 +412,7 @@ export const BoardProvider = ({ children }) => {
           `Created issue ${createdTask.id}: "${createdTask.title.slice(0, 30)}..."`,
           'success'
         );
+        fetchDashboardStats();
         return createdTask;
       } catch (err) {
         addToast('Create Failed', err.message, 'error');
@@ -279,7 +421,7 @@ export const BoardProvider = ({ children }) => {
         setIsMutating(false);
       }
     },
-    [getUserById, addToast]
+    [getUserById, activeProjectId, projects, addToast, fetchDashboardStats]
   );
 
   const updateTask = useCallback(
@@ -306,6 +448,7 @@ export const BoardProvider = ({ children }) => {
         const updatedTask = await taskApi.updateTask(taskId, resolvedUpdates);
         setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
         addToast('Task Updated', `Changes saved for ${taskId}`, 'info');
+        fetchDashboardStats();
         return updatedTask;
       } catch (err) {
         setTasks(previousTasks);
@@ -315,7 +458,7 @@ export const BoardProvider = ({ children }) => {
         setIsMutating(false);
       }
     },
-    [tasks, getUserById, addToast]
+    [tasks, getUserById, addToast, fetchDashboardStats]
   );
 
   const deleteTask = useCallback(
@@ -334,6 +477,7 @@ export const BoardProvider = ({ children }) => {
           `Removed issue ${taskId}${target ? ` (${target.title.slice(0, 25)})` : ''}`,
           'warning'
         );
+        fetchDashboardStats();
         return true;
       } catch (err) {
         addToast('Delete Failed', err.message, 'error');
@@ -342,7 +486,7 @@ export const BoardProvider = ({ children }) => {
         setIsMutating(false);
       }
     },
-    [tasks, selectedTaskId, addToast]
+    [tasks, selectedTaskId, addToast, fetchDashboardStats]
   );
 
   // Move / Reorder Task (updates status in MongoDB)
@@ -402,6 +546,7 @@ export const BoardProvider = ({ children }) => {
             'success'
           );
         }
+        fetchDashboardStats();
       } catch (err) {
         setTasks(previousTasks);
         addToast('Status Update Failed', err.message, 'error');
@@ -409,7 +554,7 @@ export const BoardProvider = ({ children }) => {
         setIsMutating(false);
       }
     },
-    [tasks, columns, addToast]
+    [tasks, columns, addToast, fetchDashboardStats]
   );
 
   // Subtask management (MongoDB)
@@ -486,12 +631,11 @@ export const BoardProvider = ({ children }) => {
   const addComment = useCallback(
     async (taskId, text, authorName) => {
       if (!text?.trim()) return;
-      const defaultUser = users[0] || { name: 'Sarah Connor', color: '#7C3AED' };
-      const authorObj = authorName ? users.find((m) => m.name === authorName) || defaultUser : defaultUser;
+      const authorToUse = authorName || currentUser?.name || users[0]?.name || 'Sarah Connor';
 
       setIsMutating(true);
       try {
-        const updatedTask = await taskApi.addComment(taskId, text.trim(), authorObj.name);
+        const updatedTask = await taskApi.addComment(taskId, text.trim(), authorToUse);
         setTasks((prev) => prev.map((t) => (t.id === taskId ? updatedTask : t)));
         addToast('Comment Posted', `Added feedback to ${taskId}`, 'info');
       } catch (err) {
@@ -500,7 +644,7 @@ export const BoardProvider = ({ children }) => {
         setIsMutating(false);
       }
     },
-    [users, addToast]
+    [currentUser, users, addToast]
   );
 
   // Reset to sample mock data in MongoDB
@@ -510,19 +654,22 @@ export const BoardProvider = ({ children }) => {
       const result = await taskApi.resetWorkspace();
       setTasks(result.tasks || []);
       setUsers(result.users || []);
+      setProjects(result.projects || []);
+      setActiveProjectId('PRJ-101');
       setSelectedTaskId(null);
       setError(null);
       addToast('Board Reset', 'Restored initial sample Jira workspace and team data in MongoDB', 'info');
+      fetchDashboardStats('PRJ-101');
     } catch (err) {
       addToast('Reset Failed', err.message, 'error');
     } finally {
       setIsMutating(false);
     }
-  }, [addToast]);
+  }, [addToast, fetchDashboardStats]);
 
-  // Filtered tasks computation
+  // Filtered tasks computation (respecting activeProjectId + filters)
   const filteredTasks = useMemo(() => {
-    return tasks.filter((task) => {
+    return projectTasks.filter((task) => {
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
         const matchesTitle = task.title?.toLowerCase().includes(query);
@@ -565,12 +712,12 @@ export const BoardProvider = ({ children }) => {
       }
 
       if (quickFilter === 'my_issues') {
-        const currentUser = users[0];
+        const activeUser = currentUser || users[0];
         const isCurrent =
-          currentUser &&
-          (task.assigneeId === currentUser.id ||
-            task.assignee === currentUser.name ||
-            (currentUser.id === 'USR-101' && task.assigneeId === 'sarah'));
+          activeUser &&
+          (task.assigneeId === activeUser.id ||
+            task.assignee === activeUser.name ||
+            (activeUser.id === 'USR-101' && task.assigneeId === 'sarah'));
         if (!isCurrent) return false;
       } else if (quickFilter === 'bugs') {
         if (task.issueType !== 'bug') return false;
@@ -580,7 +727,7 @@ export const BoardProvider = ({ children }) => {
 
       return true;
     });
-  }, [tasks, users, searchQuery, priorityFilter, typeFilter, assigneeFilter, quickFilter]);
+  }, [projectTasks, users, currentUser, searchQuery, priorityFilter, typeFilter, assigneeFilter, quickFilter]);
 
   const openCreateModal = useCallback((colId = 'todo') => {
     setCreateModalDefaultColumn(colId);
@@ -595,13 +742,26 @@ export const BoardProvider = ({ children }) => {
     setIsUserModalOpen(false);
   }, []);
 
+  const openProjectModal = useCallback(() => {
+    setIsProjectModalOpen(true);
+  }, []);
+
+  const closeProjectModal = useCallback(() => {
+    setIsProjectModalOpen(false);
+  }, []);
+
   // Keyboard shortcut listener
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (!isAuthenticated) return;
       const tagName = e.target.tagName?.toLowerCase();
       const isInput = tagName === 'input' || tagName === 'textarea' || e.target.isContentEditable;
 
       if (e.key === 'Escape') {
+        if (isProjectModalOpen) {
+          setIsProjectModalOpen(false);
+          return;
+        }
         if (isUserModalOpen) {
           setIsUserModalOpen(false);
           return;
@@ -634,7 +794,15 @@ export const BoardProvider = ({ children }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedTaskId, isCreateModalOpen, isUserModalOpen, deleteConfirmTask, openCreateModal]);
+  }, [
+    isAuthenticated,
+    selectedTaskId,
+    isCreateModalOpen,
+    isUserModalOpen,
+    isProjectModalOpen,
+    deleteConfirmTask,
+    openCreateModal
+  ]);
 
   const value = {
     theme,
@@ -642,7 +810,21 @@ export const BoardProvider = ({ children }) => {
     isSidebarCollapsed,
     toggleSidebar,
     columns,
-    tasks,
+    projects,
+    activeProjectId,
+    setActiveProjectId,
+    activeProject,
+    createProject,
+    updateProject,
+    deleteProject,
+    isProjectModalOpen,
+    setIsProjectModalOpen,
+    openProjectModal,
+    closeProjectModal,
+    tasks: projectTasks,
+    allTasks: tasks,
+    dashboardStats,
+    fetchDashboardStats,
     users,
     isLoading,
     isMutating,
@@ -651,6 +833,7 @@ export const BoardProvider = ({ children }) => {
     setUsers,
     getUserById,
     addUser,
+    updateUser,
     deleteUser,
     filteredTasks,
     searchQuery,
